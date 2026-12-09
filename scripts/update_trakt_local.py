@@ -32,7 +32,7 @@ import sys
 if TRAKT_DIR not in sys.path:
     sys.path.insert(0, TRAKT_DIR)
 import trakt_history
-import tmdb_enrich
+import trakt_cast
 import trakt_ratings
 
 # Load environment to get primary user
@@ -77,7 +77,7 @@ def main():
     parser = argparse.ArgumentParser(description='Update local Trakt history from the Trakt API')
     parser.add_argument('--user', type=str, default=PRIMARY_USER, help=f'Username to update (default: {PRIMARY_USER})')
     parser.add_argument('--limit', type=int, default=0, help='Limit number of history items processed (0 = all)')
-    parser.add_argument('--no-cast', action='store_true', help='Do not fetch cast information from TMDB (much faster)')
+    parser.add_argument('--no-cast', action='store_true', help='Do not fetch missing cast information')
     parser.add_argument('--verbose', action='store_true', help='Verbose logging')
     parser.add_argument('--force', action='store_true', help='Force reprocessing even if raw data unchanged')
     args = parser.parse_args()
@@ -251,22 +251,7 @@ def main():
         new_items = deduped
         print(f"Processing all {len(new_items)} items")
 
-    print("\n=== Fetching cast from TMDB ===")
     history = new_items
-    if not args.no_cast:
-        for it in history:
-            if it.get('force_type') == 'movie':
-                movie = it.get('movie') or {}
-                tmdb_id = (movie.get('ids') or {}).get('tmdb')
-                it['cast'] = tmdb_enrich.get_cast(tmdb_id, 'movie')
-            elif it.get('force_type') == 'episode':
-                show = it.get('show') or {}
-                tmdb_id = (show.get('ids') or {}).get('tmdb')
-                it['cast'] = tmdb_enrich.get_cast(tmdb_id, 'show')
-        tmdb_enrich.save_cache()
-        print(f"  Cast fetched for {len(history)} items")
-    else:
-        print("  Skipping cast fetch (--no-cast)")
 
     # normalize
     def normalize(item):
@@ -375,6 +360,18 @@ def main():
                 print(f"  Warning: Could not load cached processed items: {e}")
                 print(f"  Using only newly processed items")
                 simplified = simplified_new
+
+    if not args.no_cast:
+        print("\n=== Fetching missing cast from Trakt ===")
+        show_of_episode = {}
+        for it in deduped:
+            episode_id = ((it.get('episode') or {}).get('ids') or {}).get('trakt')
+            show_id = ((it.get('show') or {}).get('ids') or {}).get('trakt')
+            if episode_id and show_id:
+                show_of_episode[episode_id] = show_id
+        filled = trakt_cast.fill_missing(simplified, show_of_episode)
+        missing = sum(1 for i in simplified if not i.get('cast'))
+        print(f"Cast: filled {filled} items, {missing} without cast")
 
     os.makedirs(os.path.dirname(OUT_PATH), exist_ok=True)
 
