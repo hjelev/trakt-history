@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-Cast lookups via TMDB's free API, keyed by the tmdb id Trakt's scraped
+Cast lookups via TMDB's free API, keyed by the tmdb id Trakt's
 history payload already supplies (no title search/matching needed).
 
 Genres, posters/fanart, and all external ids come straight from the
-scraped Trakt payload (trakt_scraper.py) -- this module exists only to
+Trakt payload (trakt_history.py) -- this module exists only to
 fill the one gap: cast, which Trakt's history endpoint doesn't include.
 """
 import json

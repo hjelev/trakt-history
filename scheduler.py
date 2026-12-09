@@ -124,9 +124,7 @@ def start_scheduler():
         return None
     
     try:
-        # Update every 4 hours; a full Chromium-based scrape per user is
-        # heavier on both the Pi and Trakt's servers than the old direct API
-        # calls, so this was widened from the previous hourly interval.
+        # Update every 4 hours.
         # next_run_time makes the first run happen immediately on service
         # start instead of waiting a full interval (restarts used to keep
         # pushing the next run out further).
@@ -146,7 +144,7 @@ def start_scheduler():
     
     try:
         scheduler.start()
-        logger.info("✓ Background scheduler started - will update all users every hour")
+        logger.info("✓ Background scheduler started - will update all users every 4 hours")
         logger.info(f"  Jobs scheduled: {[job.name for job in scheduler.get_jobs()]}")
     except Exception as e:
         logger.error(f"✗ Failed to start scheduler: {e}")

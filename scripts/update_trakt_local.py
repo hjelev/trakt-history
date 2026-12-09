@@ -31,7 +31,7 @@ else:
 import sys
 if TRAKT_DIR not in sys.path:
     sys.path.insert(0, TRAKT_DIR)
-import trakt_scraper
+import trakt_history
 import tmdb_enrich
 import trakt_ratings
 
@@ -74,7 +74,7 @@ def _image_url(path):
 def main():
     start_time = datetime.now()
 
-    parser = argparse.ArgumentParser(description='Update local Trakt history from scraped public profile data')
+    parser = argparse.ArgumentParser(description='Update local Trakt history from the Trakt API')
     parser.add_argument('--user', type=str, default=PRIMARY_USER, help=f'Username to update (default: {PRIMARY_USER})')
     parser.add_argument('--limit', type=int, default=0, help='Limit number of history items processed (0 = all)')
     parser.add_argument('--no-cast', action='store_true', help='Do not fetch cast information from TMDB (much faster)')
@@ -101,28 +101,25 @@ def main():
             print(f"Could not read cache: {e}")
             cached_items = []
 
-    print(f"Scraping public watch history for {username} from trakt.tv...")
+    print(f"Fetching watch history for {username} from the Trakt API...")
     try:
-        history_objs = trakt_scraper.get_history(username, verbose=args.verbose)
+        history_objs = trakt_history.get_history(username, verbose=args.verbose)
     except Exception as e:
-        print(f"Error scraping history from Trakt: {e}")
-        import traceback
-        traceback.print_exc()
-        # Ratings come from the API and don't depend on the scrape
+        # Ratings are a separate request and may still work
         trakt_ratings.sync_user(username)
-        raise SystemExit(f'Failed to scrape history: {e}')
+        raise SystemExit(f'Failed to fetch history from Trakt: {e}')
 
     if not history_objs:
-        print("WARNING: No items scraped from Trakt (profile may be private, or username not found)")
+        print("WARNING: No items returned by Trakt (profile may be private, or username not found)")
         history_objs = []
 
-    print(f"Scraped {len(history_objs)} items from Trakt")
+    print(f"Fetched {len(history_objs)} items from Trakt")
 
     history = []
     seen = 0
     print("\nProcessing history items...")
     for d in history_objs:
-        # Raw JSON from the scraped public history endpoint: has 'movie' or
+        # Raw JSON from the history endpoint: has 'movie' or
         # 'episode' (+ 'show' for episodes), 'watched_at', 'type'.
         if 'movie' in d and d['movie']:
             d['force_type'] = 'movie'
