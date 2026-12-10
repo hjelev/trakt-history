@@ -71,18 +71,20 @@ def _image_url(path):
     return f'https://{path}'
 
 
-def refresh_thumbnails(items, fresh_history):
+def refresh_thumbnails(items, history):
     """Replace stored Trakt poster URLs with the ones Trakt serves now: Trakt
     moves its images, and the old addresses stop working. Posters from other
-    sources are left alone. Returns how many items changed."""
+    sources are left alone. `history` is raw history items, newest fetch first.
+    Returns how many items changed."""
     posters = {}
-    for row in fresh_history:
+    for row in history:
         kind = row.get('force_type')
         title = row.get('movie' if kind == 'movie' else 'show') or {}
         trakt_id = (row.get('ids') or {}).get('trakt')
         url = _image_url(((title.get('images') or {}).get('poster') or [None])[0])
-        if trakt_id and url:
-            posters[kind, trakt_id] = url
+        # media.trakt.tv/images/ is the old, dead address
+        if trakt_id and url and 'media.trakt.tv/images/' not in url:
+            posters.setdefault((kind, trakt_id), url)
 
     changed = 0
     for item in items:
@@ -384,8 +386,9 @@ def main():
                 print(f"  Using only newly processed items")
                 simplified = simplified_new
 
-    # Cached items keep the poster URL they were first saved with
-    print(f"Refreshed {refresh_thumbnails(simplified, history_objs)} poster URLs")
+    # Cached items keep the poster URL they were first saved with. The raw cache
+    # is needed too: without a login Trakt returns only the latest 25 items.
+    print(f"Refreshed {refresh_thumbnails(simplified, deduped)} poster URLs")
 
     if not args.no_cast:
         print("\n=== Fetching missing cast from Trakt ===")
