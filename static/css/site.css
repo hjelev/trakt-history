@@ -78,6 +78,9 @@ h1.bar-name {
 .toolbar-in, .page, .foot { width: 100%; max-width: 1760px; margin-inline: auto; padding-inline: var(--gutter) }
 .toolbar-in { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding-block: 12px }
 
+.home { display: grid; place-items: center; width: var(--control); height: var(--control); border-radius: 8px; background: var(--sunken) }
+.home:hover { background: var(--ink); color: var(--ground) }
+
 .seg { display: flex; background: var(--sunken); border-radius: 8px; padding: 3px }
 .seg a {
   display: grid; place-items: center; height: calc(var(--control) - 6px); padding-inline: 13px;

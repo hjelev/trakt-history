@@ -47,6 +47,7 @@
 
   <div class="toolbar">
     <div class="toolbar-in">
+      <a class="home" href="{{ url_for('index') }}" aria-label="Home" title="Home"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l7-6 7 6v8h-5v-5H8v5H3z"/></svg></a>
       <div class="seg" role="group" aria-label="View">
         {% for key, label in [('gallery', 'Gallery'), ('calendar', 'Calendar'), ('actors', 'Actors')] %}
         <a href="{{ clean_url('index', **dict(q, view=key, actor='' if key == 'actors' else q.actor)) }}"{% if view_mode == key %} aria-current="true"{% endif %}>{{ label }}</a>
