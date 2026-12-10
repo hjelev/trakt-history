@@ -183,6 +183,16 @@ a.card-link:focus-visible { outline-offset: 4px; border-radius: 4px }
 .actors a { display: block; padding-block: 5px; font-weight: 550; overflow-wrap: break-word }
 .actors a:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px }
 
+/* ── Genres ─────────────────────────────────────────────────────────── */
+.genres { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 30px clamp(14px, 1.6vw, 24px) }
+.genres a { display: block }
+.genre-posters { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; aspect-ratio: 2 / 1; overflow: hidden; border-radius: 4px; background: var(--sunken) }
+.genre-posters:not(:has(img)) { display: none } /* none loaded */
+.genre-posters img { width: 100%; height: 100%; min-height: 0; object-fit: cover }
+.genres h2 { margin-top: 10px; font-size: 26px; line-height: 1.02; font-weight: 800; font-stretch: 75%; overflow-wrap: break-word }
+.genres a:hover h2 { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px }
+.genre-count { display: block; margin-top: 4px; font-size: 14px; color: var(--ink-2) }
+
 /* heading of one actor's titles */
 .actor-head { display: flex; align-items: flex-end; gap: clamp(16px, 2vw, 28px); margin-bottom: 18px }
 .actor-head img { flex: none; width: clamp(110px, 12vw, 160px); height: auto; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 4px; background: var(--sunken) }
@@ -240,6 +250,7 @@ a.card-link:focus-visible { outline-offset: 4px; border-radius: 4px }
   .filters select { flex: 1 1 40%; padding-left: 4px }
   .filters select:first-of-type { margin-left: 0 }
   .grid { grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 28px 14px }
+  .genres { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 24px 14px }
   .day { grid-template-columns: minmax(0, 1fr); gap: 14px }
   .day-date { position: static }
   .day-date span { display: inline; margin-left: 8px }

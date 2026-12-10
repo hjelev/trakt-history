@@ -244,6 +244,13 @@ def group_watchers(items):
     return grouped
 
 
+def title_key(item):
+    """Identifies a title; every episode of a show shares the show's key."""
+    if item.get('type') == 'episode':
+        return ('show', (item.get('show') or {}).get('title') or item.get('title'))
+    return ('movie', (item.get('ids') or {}).get('trakt') or item.get('title'))
+
+
 def group_actors(items, name_search=None):
     """Actors by how many distinct titles of theirs were watched.
 
@@ -253,22 +260,51 @@ def group_actors(items, name_search=None):
     names = {}   # lowercased name -> display name (the actor filter ignores case)
     titles = {}  # lowercased name -> set of title keys
     for it in items:
-        if it.get('type') == 'episode':
-            title_key = ('show', (it.get('show') or {}).get('title') or it.get('title'))
-        else:
-            title_key = ('movie', (it.get('ids') or {}).get('trakt') or it.get('title'))
+        key_of_title = title_key(it)
         for name in it.get('cast') or []:
             if not name:
                 continue
             key = name.lower()
             names.setdefault(key, name)
-            titles.setdefault(key, set()).add(title_key)
+            titles.setdefault(key, set()).add(key_of_title)
     needle = (name_search or '').lower()
     by_count = {}
     for key in sorted(names):
         if needle in key:
             by_count.setdefault(len(titles[key]), []).append(names[key])
     return sorted(by_count.items(), reverse=True)
+
+
+GENRE_POSTERS = 3
+
+
+def group_genres(items, name_search=None):
+    """Genres by how many distinct titles were watched, most titles first.
+
+    Returns [{'name', 'count', 'posters'}, ...]. A show counts once however
+    many of its episodes were watched.
+    """
+    titles = {}  # lowercased genre (the genre filter ignores case) -> {title key: poster or None}
+    for it in items:
+        for name in it.get('genres') or []:
+            if name:
+                posters = titles.setdefault(name.lower(), {})
+                key = title_key(it)
+                posters[key] = posters.get(key) or it.get('thumbnail')
+    needle = (name_search or '').lower().replace(' ', '-')
+    genres = [{'name': name, 'count': len(posters), 'posters': posters}
+              for name, posters in titles.items()
+              if needle in name.replace(' ', '-')]
+    genres.sort(key=lambda g: (-g['count'], g['name']))
+    # Most titles have several genres. Small genres pick their posters first,
+    # so that the same few don't show up on every tile.
+    used = set()
+    for g in reversed(genres):
+        urls = list(dict.fromkeys(url for url in g['posters'].values() if url))
+        urls.sort(key=lambda url: url in used)
+        g['posters'] = urls[:GENRE_POSTERS]
+        used.update(g['posters'])
+    return genres
 
 
 @APP.route('/')
@@ -353,13 +389,15 @@ def index(params=None):
     if rated_only not in ('yes', 'no', ''):
         rated_only = ''
     
-    # optional view mode: 'gallery' (default), 'calendar' or 'actors'
+    # optional view mode: 'gallery' (default), 'calendar', 'actors' or 'genres'
     view_mode = args.get('view', 'gallery') or 'gallery'
     view_mode = view_mode.strip().lower()
-    if view_mode not in ('gallery', 'calendar', 'actors'):
+    if view_mode not in ('gallery', 'calendar', 'actors', 'genres'):
         view_mode = 'gallery'
     if view_mode == 'actors':
         actor = None  # the view lists every actor
+    elif view_mode == 'genres':
+        genre = None  # the view lists every genre
 
     # Filter items by genre when requested (case-insensitive match)
     items_all = data.get('items', [])
@@ -383,8 +421,8 @@ def index(params=None):
         items_all = [it for it in items_all if _match_actor(it)]
 
     # Filter by search query (searches title, actors, and year).
-    # The actors view searches actor names instead, see group_actors.
-    if search and view_mode != 'actors':
+    # The actors and genres views search their own names instead.
+    if search and view_mode not in ('actors', 'genres'):
         def _match_search(item):
             search_lower = search.lower()
             # Search in title
@@ -535,6 +573,14 @@ def index(params=None):
         page = total_pages = 1
         items = []
 
+    # Genres view: one page with every genre
+    genre_groups = None
+    if view_mode == 'genres':
+        genre_groups = group_genres(items_all, search)
+        total = len(genre_groups)
+        page = total_pages = 1
+        items = []
+
     paged = {
         'generated_at': _format_generated_at(data.get('generated_at')),
         'generation_time': data.get('generation_time'),
@@ -553,6 +599,7 @@ def index(params=None):
         'view_mode': view_mode,
         'calendar_items': calendar_items,
         'actor_groups': actor_groups,
+        'genre_groups': genre_groups,
     }
 
     # Keep a hand-typed or bookmarked page size selectable
