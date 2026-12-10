@@ -401,6 +401,7 @@ def main():
         filled = trakt_cast.fill_missing(simplified, show_of_episode)
         missing = sum(1 for i in simplified if not i.get('cast'))
         print(f"Cast: filled {filled} items, {missing} without cast")
+        print(f"Actor photos: {trakt_cast.fill_photos(simplified, show_of_episode)} added")
 
     os.makedirs(os.path.dirname(OUT_PATH), exist_ok=True)
 

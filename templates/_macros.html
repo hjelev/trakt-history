@@ -1,3 +1,6 @@
+{# data-photo makes static/js/actor-photo.js show the photo on hover #}
+{% macro photo_attr(name) %}{% set url = actor_photo(name) %}{% if url %} data-photo="{{ url }}"{% endif %}{% endmacro %}
+
 {# One title: poster, heading, details and who watched it. Used by both views. #}
 {% macro card(it, q, selected_user, all_users, session, eager=false) %}
 {% set is_episode = it.type == 'episode' %}
@@ -41,7 +44,7 @@
   {% if it.cast %}
   <details class="card-cast">
     <summary>Cast</summary>
-    {% for a in it.cast %}<a href="{{ clean_url('index', **dict(q, actor=a, page=1)) }}">{{ a }}</a>{% endfor %}
+    {% for a in it.cast %}<a href="{{ clean_url('index', **dict(q, actor=a, page=1)) }}"{{ photo_attr(a) }}>{{ a }}</a>{% endfor %}
   </details>
   {% endif %}
 </article>

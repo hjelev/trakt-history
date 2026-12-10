@@ -15,6 +15,7 @@ from urllib.parse import quote
 load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), '.env'))
 
 from urllib.parse import unquote
+import trakt_cast
 import trakt_oauth
 import trakt_ratings
 
@@ -95,6 +96,23 @@ def clean_url_filter(endpoint, **kwargs):
 
 
 APP.jinja_env.globals['clean_url'] = clean_url_filter
+
+
+_actor_photos = {'mtime': None, 'photos': {}}
+
+
+def actor_photo(name):
+    """Photo URL for an actor, or None. The file is re-read when it changes."""
+    try:
+        mtime = os.path.getmtime(trakt_cast.PHOTOS_PATH)
+    except OSError:
+        return None
+    if mtime != _actor_photos['mtime']:
+        _actor_photos.update(mtime=mtime, photos=trakt_cast.load_photos()['photos'])
+    return _actor_photos['photos'].get((name or '').lower())
+
+
+APP.jinja_env.globals['actor_photo'] = actor_photo
 
 
 @APP.template_filter('nice_date')

@@ -1,4 +1,4 @@
-{% from '_macros.html' import card %}
+{% from '_macros.html' import card, photo_attr %}
 {# q holds the current view; links are built as clean_url('index', **dict(q, page=2)) #}
 {% set q = dict(user=selected_user, view=view_mode, page=1, per_page=data.per_page, genre=data.filter_genre, actor=data.filter_actor, search=data.filter_search, media=data.filter_media, period=data.filter_period, year=data.filter_year, rated=data.filter_rated) %}
 {% set everyone = selected_user == 'all' %}
@@ -141,7 +141,7 @@
       <section class="day">
         <h2 class="day-date">{{ n }} {{ 'title' if n == 1 else 'titles' }} <span>{{ names|length }} {{ 'actor' if names|length == 1 else 'actors' }}</span></h2>
         <ul class="actors">
-          {% for a in names %}<li><a href="{{ clean_url('index', **dict(q, view='gallery', actor=a, search='')) }}">{{ a }}</a></li>{% endfor %}
+          {% for a in names %}<li><a href="{{ clean_url('index', **dict(q, view='gallery', actor=a, search='')) }}"{{ photo_attr(a) }}>{{ a }}</a></li>{% endfor %}
         </ul>
       </section>
       {% endfor %}
@@ -168,7 +168,7 @@
       <div><dt>Movies</dt><dd>{{ stats.total_movies }}</dd></div>
       <div><dt>Episodes</dt><dd>{{ stats.total_episodes }}</dd></div>
       {% if stats.top_genre %}<div><dt>Top genre, {{ stats.top_genre[1] }} watches</dt><dd><a href="{{ clean_url('index', user=selected_user, genre=stats.top_genre[0]) }}">{{ stats.top_genre[0]|replace('-', ' ')|capitalize }}</a></dd></div>{% endif %}
-      {% if stats.top_actor %}<div><dt>Top actor, {{ stats.top_actor[1] }} watches</dt><dd><a href="{{ clean_url('index', user=selected_user, actor=stats.top_actor[0]) }}">{{ stats.top_actor[0] }}</a></dd></div>{% endif %}
+      {% if stats.top_actor %}<div><dt>Top actor, {{ stats.top_actor[1] }} watches</dt><dd><a href="{{ clean_url('index', user=selected_user, actor=stats.top_actor[0]) }}"{{ photo_attr(stats.top_actor[0]) }}>{{ stats.top_actor[0] }}</a></dd></div>{% endif %}
       {% if stats.top_year %}<div><dt>Top release year, {{ stats.top_year[1] }} watches</dt><dd><a href="{{ clean_url('index', user=selected_user, year=stats.top_year[0]) }}">{{ stats.top_year[0] }}</a></dd></div>{% endif %}
       {% if stats.avg_rating %}<div><dt>Average of {{ stats.rated_count }} {{ 'rating' if stats.rated_count == 1 else 'ratings' }}</dt><dd>{{ stats.avg_rating }}</dd></div>{% endif %}
     </dl>
@@ -181,6 +181,7 @@
     <p class="foot-links"><span>This site uses Trakt but is not endorsed or certified by Trakt.</span></p>
   </footer>
 
+  <script src="{{ url_for('static', filename='js/actor-photo.js') }}"></script>
   {% if session.trakt_user %}<script src="{{ url_for('static', filename='js/rating.js') }}"></script>{% endif %}
 </body>
 </html>
