@@ -34,6 +34,7 @@ if TRAKT_DIR not in sys.path:
 import trakt_history
 import trakt_cast
 import trakt_ratings
+import trakt_recommendations
 
 # Load environment to get primary user
 load_dotenv(os.path.join(TRAKT_DIR, '.env'))
@@ -426,6 +427,11 @@ def main():
 
     print("\n=== Syncing ratings from Trakt ===")
     trakt_ratings.sync_user(username)
+
+    if username == PRIMARY_USER:
+        # The home page shows only this user's recommendations
+        print("\n=== Fetching recommendations from Trakt ===")
+        trakt_recommendations.sync_user(username)
 
     print(f'Generation time: {generation_time_seconds:.2f} seconds')
 

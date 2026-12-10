@@ -1,4 +1,4 @@
-{% from '_macros.html' import card, photo_attr %}
+{% from '_macros.html' import card, photo_attr, rec_card %}
 {# q holds the current view; links are built as clean_url('index', **dict(q, page=2)) #}
 {% set q = dict(user=selected_user, view=view_mode, page=1, per_page=data.per_page, genre=data.filter_genre, actor=data.filter_actor, search=data.filter_search, media=data.filter_media, period=data.filter_period, year=data.filter_year, rated=data.filter_rated) %}
 {% set everyone = selected_user == 'all' %}
@@ -115,6 +115,15 @@
       {% if photo %}<img src="{{ photo }}" alt="" width="400" height="600" onerror="this.remove()">{% endif %}
       <h2>{{ data.filter_actor }}</h2>
     </header>
+    {% endif %}
+
+    {% if recommended %}
+    <section class="recs" style="--c:var(--bar-0)" aria-labelledby="recs-title">
+      <h2 id="recs-title">Recommended for {{ primary_user }} <span>by Trakt</span></h2>
+      <ul class="recs-row" tabindex="0" aria-labelledby="recs-title">
+        {% for t in recommended %}<li>{{ rec_card(t) }}</li>{% endfor %}
+      </ul>
+    </section>
     {% endif %}
 
     <div class="found">

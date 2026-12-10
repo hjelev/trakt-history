@@ -49,3 +49,18 @@
   {% endif %}
 </article>
 {% endmacro %}
+
+{# One recommended title: poster, heading, kind and year. #}
+{% macro rec_card(t) %}
+{% set name = t.title or 'Untitled' %}
+<article class="card">
+  <{% if t.ids.imdb %}a href="https://www.imdb.com/title/{{ t.ids.imdb }}/" target="_blank" rel="noopener noreferrer"{% else %}div{% endif %} class="card-link">
+    <div class="poster">
+      <span class="poster-type" style="--size:{{ name|poster_type_size }}cqi" aria-hidden="true">{{ name }}</span>
+      {% if t.thumbnail %}<img src="{{ t.thumbnail }}" alt="" width="300" height="450" loading="lazy" onerror="this.remove()">{% endif %}
+    </div>
+    <h3 class="card-title">{{ name }}{% if t.ids.imdb %}<span class="sr-only"> on IMDb</span>{% endif %}</h3>
+  </{% if t.ids.imdb %}a{% else %}div{% endif %}>
+  <p class="card-meta"><span>{{ 'Series' if t.type == 'show' else 'Movie' }}</span>{% if t.year %}<span>{{ t.year }}</span>{% endif %}</p>
+</article>
+{% endmacro %}

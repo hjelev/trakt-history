@@ -8,6 +8,7 @@ import importlib.util
 import time
 from datetime import datetime, timedelta
 from flask import Flask, render_template, jsonify, redirect, url_for, flash, request, session
+from itertools import zip_longest
 from math import ceil
 from dotenv import load_dotenv
 from urllib.parse import quote
@@ -18,6 +19,7 @@ from urllib.parse import unquote
 import trakt_cast
 import trakt_oauth
 import trakt_ratings
+import trakt_recommendations
 
 APP = Flask(__name__, template_folder='templates')
 # The key signs login sessions, so there is no guessable default: without
@@ -246,6 +248,8 @@ def group_watchers(items):
 
 def title_key(item):
     """Identifies a title; every episode of a show shares the show's key."""
+    if item.get('type') == 'show':
+        return ('show', item.get('title'))
     if item.get('type') == 'episode':
         return ('show', (item.get('show') or {}).get('title') or item.get('title'))
     return ('movie', (item.get('ids') or {}).get('trakt') or item.get('title'))
@@ -273,6 +277,20 @@ def group_actors(items, name_search=None):
         if needle in key:
             by_count.setdefault(len(titles[key]), []).append(names[key])
     return sorted(by_count.items(), reverse=True)
+
+
+RECOMMENDATIONS = 16
+
+
+def recommended_titles(username):
+    """Trakt's recommendations for a user, movies and shows in turn, without
+    anything already in their history."""
+    watched = {title_key(it) for it in load_data(username).get('items', [])}
+    found = trakt_recommendations.load(username)
+    movies, shows = ([t for t in found.get(kind) or [] if title_key(t) not in watched]
+                     for kind in ('movies', 'shows'))
+    mixed = [t for pair in zip_longest(movies, shows) for t in pair if t]
+    return mixed[:RECOMMENDATIONS]
 
 
 GENRE_POSTERS = 3
@@ -659,7 +677,16 @@ def index(params=None):
     stats['avg_rating'] = round(sum(ratings) / len(ratings), 1) if ratings else None
     stats['rated_count'] = len(ratings)
 
-    return render_template('index.html', data=paged, per_page_options=per_page_options, available_years=available_years, stats=stats,
+    # Recommendations: only the primary user's, at the top of the home page and
+    # of their own page
+    filtered = bool(paged['filter_genre'] or paged['filter_actor'] or search or release_year
+                    or rated_only or media != 'both' or period != 'all')
+    recommended = []
+    if (selected_user in (ALL_USERS_KEY, PRIMARY_USER) and view_mode == 'gallery'
+            and page == 1 and not filtered):
+        recommended = recommended_titles(PRIMARY_USER)
+
+    return render_template('index.html', recommended=recommended, data=paged, per_page_options=per_page_options, available_years=available_years, stats=stats,
                            all_users=ALL_USERS, selected_user=selected_user, primary_user=PRIMARY_USER, view_mode=view_mode,
                            login_enabled=trakt_oauth.is_configured(),
                            latest=latest_by_user(all_items) if selected_user == ALL_USERS_KEY else {})

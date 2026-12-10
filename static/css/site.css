@@ -166,6 +166,13 @@ a.card-link:focus-visible { outline-offset: 4px; border-radius: 4px }
 .card-cast summary:hover { color: var(--ink) }
 .card-cast a { display: block; padding-top: 3px }
 
+/* ── Recommendations: one row that scrolls sideways ─────────────────── */
+.recs { margin-bottom: 26px; padding-bottom: 20px; border-bottom: 1px solid var(--line) }
+.recs h2 { margin-bottom: 14px; font-size: 26px; line-height: 1.02; font-weight: 800; font-stretch: 75% }
+.recs h2 span { margin-left: 6px; font-size: 14px; font-weight: 400; font-stretch: 100%; color: var(--ink-2) }
+.recs-row { display: grid; grid-auto-flow: column; grid-auto-columns: clamp(112px, 10vw, 148px); gap: 16px; overflow-x: auto; padding: 5px 5px 10px; margin-inline: -5px; scrollbar-width: thin }
+.recs .card-title { font-size: 14px }
+
 /* ── Calendar ───────────────────────────────────────────────────────── */
 .day { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 24px; padding-block: 24px 32px; border-top: 1px solid var(--line) }
 .day-date { position: sticky; top: 84px; align-self: start; font-size: 26px; line-height: 1.02; font-weight: 800; font-stretch: 75%; text-wrap: balance }
