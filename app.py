@@ -226,6 +226,33 @@ def group_watchers(items):
     return grouped
 
 
+def group_actors(items, name_search=None):
+    """Actors by how many distinct titles of theirs were watched.
+
+    Returns [(title_count, [name, ...]), ...], most titles first and names
+    A-Z. A show counts once however many of its episodes were watched.
+    """
+    names = {}   # lowercased name -> display name (the actor filter ignores case)
+    titles = {}  # lowercased name -> set of title keys
+    for it in items:
+        if it.get('type') == 'episode':
+            title_key = ('show', (it.get('show') or {}).get('title') or it.get('title'))
+        else:
+            title_key = ('movie', (it.get('ids') or {}).get('trakt') or it.get('title'))
+        for name in it.get('cast') or []:
+            if not name:
+                continue
+            key = name.lower()
+            names.setdefault(key, name)
+            titles.setdefault(key, set()).add(title_key)
+    needle = (name_search or '').lower()
+    by_count = {}
+    for key in sorted(names):
+        if needle in key:
+            by_count.setdefault(len(titles[key]), []).append(names[key])
+    return sorted(by_count.items(), reverse=True)
+
+
 @APP.route('/')
 @APP.route('/<path:params>')
 def index(params=None):
@@ -308,11 +335,13 @@ def index(params=None):
     if rated_only not in ('yes', 'no', ''):
         rated_only = ''
     
-    # optional view mode: 'gallery' (default) or 'calendar'
+    # optional view mode: 'gallery' (default), 'calendar' or 'actors'
     view_mode = args.get('view', 'gallery') or 'gallery'
     view_mode = view_mode.strip().lower()
-    if view_mode not in ('gallery', 'calendar'):
+    if view_mode not in ('gallery', 'calendar', 'actors'):
         view_mode = 'gallery'
+    if view_mode == 'actors':
+        actor = None  # the view lists every actor
 
     # Filter items by genre when requested (case-insensitive match)
     items_all = data.get('items', [])
@@ -335,8 +364,9 @@ def index(params=None):
                 return False
         items_all = [it for it in items_all if _match_actor(it)]
 
-    # Filter by search query (searches title, actors, and year)
-    if search:
+    # Filter by search query (searches title, actors, and year).
+    # The actors view searches actor names instead, see group_actors.
+    if search and view_mode != 'actors':
         def _match_search(item):
             search_lower = search.lower()
             # Search in title
@@ -410,7 +440,7 @@ def index(params=None):
     # Combined view: one card per title, carrying every user's watch info.
     # Runs after the filters so they keep per-watch semantics; the calendar
     # is a per-day diary, so it groups per date bucket below instead.
-    if selected_user == ALL_USERS_KEY and view_mode != 'calendar':
+    if selected_user == ALL_USERS_KEY and view_mode == 'gallery':
         items_all = group_watchers(items_all)
 
     total = len(items_all)
@@ -479,6 +509,14 @@ def index(params=None):
             for date in paginated_dates
         }
     
+    # Actors view: one page with every actor
+    actor_groups = None
+    if view_mode == 'actors':
+        actor_groups = group_actors(items_all, search)
+        total = sum(len(names) for _, names in actor_groups)
+        page = total_pages = 1
+        items = []
+
     paged = {
         'generated_at': _format_generated_at(data.get('generated_at')),
         'generation_time': data.get('generation_time'),
@@ -496,6 +534,7 @@ def index(params=None):
         'filter_rated': rated_only,
         'view_mode': view_mode,
         'calendar_items': calendar_items,
+        'actor_groups': actor_groups,
     }
 
     # Keep a hand-typed or bookmarked page size selectable

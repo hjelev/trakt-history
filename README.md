@@ -13,6 +13,7 @@ A modern Flask web application to view, search, and analyze your Trakt.tv watch 
 
 - 📺 **Complete Watch History** - View all your movies & TV episodes from Trakt.tv
 - 🎯 **Advanced Filtering** - Filter by genre, actor, media type, time period, and release year
+- 🎭 **Actors** - Browse every actor you've watched and open their titles
 - 🔍 **Smart Search** - Search across titles, actors, and years instantly
 - ⭐ **Personal Ratings** - Display your ratings from Trakt on each poster
 - 🖼️ **Beautiful Posters** - High-quality poster thumbnails from RatingPosterDB

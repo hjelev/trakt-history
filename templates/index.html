@@ -3,7 +3,7 @@
 {% set q = dict(user=selected_user, view=view_mode, page=1, per_page=data.per_page, genre=data.filter_genre, actor=data.filter_actor, search=data.filter_search, media=data.filter_media, period=data.filter_period, year=data.filter_year, rated=data.filter_rated) %}
 {% set everyone = selected_user == 'all' %}
 {% set filtered = data.filter_genre or data.filter_actor or data.filter_search or data.filter_year or data.filter_rated or data.filter_period != 'all' or data.filter_media != 'both' %}
-{% set compact = filtered or data.page > 1 or view_mode == 'calendar' %}
+{% set compact = filtered or data.page > 1 or view_mode != 'gallery' %}
 {% set owner = 'Everyone' if everyone else selected_user %}
 <!doctype html>
 <html lang="en">
@@ -48,8 +48,8 @@
   <div class="toolbar">
     <div class="toolbar-in">
       <div class="seg" role="group" aria-label="View">
-        {% for key, label in [('gallery', 'Gallery'), ('calendar', 'Calendar')] %}
-        <a href="{{ clean_url('index', **dict(q, view=key)) }}"{% if view_mode == key %} aria-current="true"{% endif %}>{{ label }}</a>
+        {% for key, label in [('gallery', 'Gallery'), ('calendar', 'Calendar'), ('actors', 'Actors')] %}
+        <a href="{{ clean_url('index', **dict(q, view=key, actor='' if key == 'actors' else q.actor)) }}"{% if view_mode == key %} aria-current="true"{% endif %}>{{ label }}</a>
         {% endfor %}
       </div>
       <div class="seg" role="group" aria-label="Type">
@@ -81,12 +81,14 @@
           <option value="">Rated or not</option>
           <option value="yes"{% if data.filter_rated == 'yes' %} selected{% endif %}>Rated only</option>
         </select>
+        {% if view_mode == 'actors' %}<input type="hidden" name="per_page" value="{{ data.per_page }}">{% else %}
         <select name="per_page" aria-label="Per page" onchange="this.form.submit()">
           {% for opt in per_page_options %}
           <option value="{{ opt }}"{% if data.per_page == opt %} selected{% endif %}>{{ opt }} per page</option>
           {% endfor %}
         </select>
-        <input type="search" name="search" placeholder="Search titles, actors, years" value="{{ data.filter_search or '' }}" aria-label="Search">
+        {% endif %}
+        <input type="search" name="search" placeholder="{{ 'Search actors' if view_mode == 'actors' else 'Search titles, actors, years' }}" value="{{ data.filter_search or '' }}" aria-label="Search">
       </form>
 
       {% if session.trakt_user %}
@@ -107,7 +109,7 @@
     {% endwith %}
 
     <div class="found">
-      <p>{% if view_mode == 'calendar' %}{{ data.count }} {{ 'day' if data.count == 1 else 'days' }}{% else %}{{ data.count }} {{ 'title' if data.count == 1 else 'titles' }}{% endif %}</p>
+      <p>{% if view_mode == 'actors' %}{{ data.count }} {{ 'actor' if data.count == 1 else 'actors' }}{% elif view_mode == 'calendar' %}{{ data.count }} {{ 'day' if data.count == 1 else 'days' }}{% else %}{{ data.count }} {{ 'title' if data.count == 1 else 'titles' }}{% endif %}</p>
       {% for key, value in [('search', data.filter_search), ('genre', data.filter_genre), ('actor', data.filter_actor)] if value %}
       <a class="chip" href="{{ clean_url('index', **dict(q, **{key: ''})) }}" aria-label="Remove {{ key }} filter {{ value }}">{{ value|replace('-', ' ') if key == 'genre' else value }} <span aria-hidden="true">×</span></a>
       {% endfor %}
@@ -116,7 +118,7 @@
 
     {% if not data.count %}
     <div class="empty">
-      <h2>{% if filtered %}Nothing matches these filters{% else %}No watches here yet{% endif %}</h2>
+      <h2>{% if filtered %}Nothing matches these filters{% elif view_mode == 'actors' %}No actors here yet{% else %}No watches here yet{% endif %}</h2>
       {% if filtered %}<p>Try a wider period or <a href="{{ clean_url('index', user=selected_user, view=view_mode) }}">clear the filters</a>.</p>
       {% else %}<p><a href="{{ url_for('refresh', user=selected_user) }}">Refresh data</a> to load this history from Trakt.</p>{% endif %}
     </div>
@@ -129,6 +131,18 @@
         <div class="grid">
           {% for it in day_items %}{{ card(it, q, selected_user, all_users, session) }}{% endfor %}
         </div>
+      </section>
+      {% endfor %}
+    </div>
+
+    {% elif view_mode == 'actors' %}
+    <div class="days">
+      {% for n, names in data.actor_groups %}
+      <section class="day">
+        <h2 class="day-date">{{ n }} {{ 'title' if n == 1 else 'titles' }} <span>{{ names|length }} {{ 'actor' if names|length == 1 else 'actors' }}</span></h2>
+        <ul class="actors">
+          {% for a in names %}<li><a href="{{ clean_url('index', **dict(q, view='gallery', actor=a, search='')) }}">{{ a }}</a></li>{% endfor %}
+        </ul>
       </section>
       {% endfor %}
     </div>
