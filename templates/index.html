@@ -108,6 +108,14 @@
     {% endif %}
     {% endwith %}
 
+    {% if data.filter_actor %}
+    {% set photo = actor_photo(data.filter_actor) %}
+    <header class="actor-head">
+      {% if photo %}<img src="{{ photo }}" alt="" width="400" height="600" onerror="this.remove()">{% endif %}
+      <h2>{{ data.filter_actor }}</h2>
+    </header>
+    {% endif %}
+
     <div class="found">
       <p>{% if view_mode == 'actors' %}{{ data.count }} {{ 'actor' if data.count == 1 else 'actors' }}{% elif view_mode == 'calendar' %}{{ data.count }} {{ 'day' if data.count == 1 else 'days' }}{% else %}{{ data.count }} {{ 'title' if data.count == 1 else 'titles' }}{% endif %}</p>
       {% for key, value in [('search', data.filter_search), ('genre', data.filter_genre), ('actor', data.filter_actor)] if value %}
