@@ -180,6 +180,7 @@ AI_SCHEMA = {
             'items': {
                 'type': 'object',
                 'properties': {
+                    'focus': {'type': 'string', 'enum': ['theme', 'loved']},
                     'type': {'type': 'string', 'enum': ['movie', 'series']},
                     'name': {'type': 'string'},
                     'picks': {
@@ -195,7 +196,7 @@ AI_SCHEMA = {
                         },
                     },
                 },
-                'required': ['type', 'name', 'picks'],
+                'required': ['focus', 'type', 'name', 'picks'],
                 'additionalProperties': False,
             },
         },
@@ -218,11 +219,14 @@ def _taste(username):
         if it.get('rating'):
             rated[name] = max(rated.get(name, 0), it['rating'])
     by_date = sorted(seen_titles, key=seen_titles.get, reverse=True)
-    loved = [n for n, r in sorted(rated.items(), key=lambda x: -x[1]) if r >= 8]
+    # Trakt's love / like / meh / dislike / hate buttons save 10 / 8 / 6 / 4 / 2
+    loved = [n for n, r in rated.items() if r >= 9]
+    liked = [n for n, r in rated.items() if 7 <= r <= 8]
     disliked = [n for n, r in rated.items() if r <= 4]
     return (
-        f"Rated 8-10 out of 10:\n" + '\n'.join(loved[:60] or ['(none)']) +
-        f"\n\nRated 4 or lower:\n" + '\n'.join(disliked[:30] or ['(none)']) +
+        f"Loved (rated 9-10 out of 10):\n" + '\n'.join(loved[:60] or ['(none)']) +
+        f"\n\nLiked (rated 7-8):\n" + '\n'.join(liked[:80] or ['(none)']) +
+        f"\n\nDisliked (rated 4 or lower):\n" + '\n'.join(disliked[:30] or ['(none)']) +
         f"\n\nWatched most recently:\n" + '\n'.join(by_date[:40]) +
         f"\n\nEverything already watched (never suggest these):\n" + '\n'.join(sorted(seen_titles))
     )
@@ -240,10 +244,16 @@ AI_SYSTEM = (
 def _ai_request(username):
     return (
         f'{_taste(username)}\n\n'
-        'Make exactly two lists: one of type "movie" and one of type "series". '
-        f'Give each about {AI_PICKS} picks around one theme you see in this '
-        'taste, and a short catalog name of at most 40 characters naming that '
-        'theme (for example "Slow-burn sci-fi mysteries").'
+        'Make four lists, one of each focus and type, each with about '
+        f'{AI_PICKS} picks and a short catalog name of at most 40 characters:\n'
+        '- focus "theme", type "movie" and type "series": picks around one theme '
+        'you see in this taste, named after that theme (for example '
+        '"Slow-burn sci-fi mysteries").\n'
+        '- focus "loved", type "movie" and type "series": picks for someone who '
+        'loved and liked exactly the titles rated 7-10 above, weighing the loved '
+        'ones most; ignore the rest of the history except to avoid repeats. Name '
+        'it after a few of those titles (for example "If you loved Alita & '
+        'The Matrix").'
     )
 
 
@@ -339,7 +349,7 @@ def _cinemeta_find(kind, title, year):
 
 def ai_picks(username, seen):
     catalogs = []
-    for n, lst in enumerate(_ask_claude(username), 1):
+    for lst in _ask_claude(username):
         kind = lst['type']
         metas, ids = [], set()
         for pick in lst['picks']:
@@ -351,10 +361,12 @@ def ai_picks(username, seen):
             if imdb and imdb.startswith('tt') and imdb not in seen and imdb not in ids:
                 ids.add(imdb)
                 metas.append(_meta(kind, imdb, name, pick['year']))
-        if metas:
-            catalogs.append({'id': f'ai-{kind}-{n}', 'type': kind,
-                             'name': f'AI: {lst["name"]}', 'metas': metas})
-    return catalogs
+        cid = f"ai-{lst.get('focus', 'theme')}-{kind}"
+        if metas and all(c['id'] != cid for c in catalogs):
+            catalogs.append({'id': cid, 'type': kind, 'name': f'AI: {lst["name"]}', 'metas': metas})
+    # Stable order: the themed lists first, movies before series
+    order = ['ai-theme-movie', 'ai-theme-series', 'ai-loved-movie', 'ai-loved-series']
+    return sorted(catalogs, key=lambda c: order.index(c['id']) if c['id'] in order else 9)
 
 
 # --- The saved catalogs ------------------------------------------------------
