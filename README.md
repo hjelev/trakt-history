@@ -174,8 +174,10 @@ The catalogs leave out everything you have watched:
 - **Trakt Recommended** (movies and series) - Trakt's personal recommendations
 - **Because you watched X** - Trakt's related titles for your 3 latest movies and 2 latest shows
 - **AI: <theme>** (movies and series) - two themed lists Claude picks from your ratings and
-  history, once a day. Only when `ANTHROPIC_API_KEY` is set in `.env` (model: `AI_MODEL`,
-  default `claude-opus-5-5`)
+  history, once a day. Made with the Claude Code command line when it is installed
+  and logged in, which uses a Claude subscription (Pro is enough) instead of API credits;
+  otherwise with the API when `ANTHROPIC_API_KEY` is set. `AI_BACKEND` forces one,
+  `AI_MODEL` picks the model (default `claude-opus-5-5`)
 
 They are rebuilt with each scheduled history update and reuse the site's Trakt
 app, which also stops other addons (like Watchly) from needing a second app.

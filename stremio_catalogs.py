@@ -10,7 +10,9 @@ each history update, for users who have logged in on the site.
   - Recommended: Trakt's own picks (trakt_recommendations.py's file)
   - Because you watched X: Trakt's related titles for the latest watches
   - AI picks: two themed lists from Claude, read from the user's history and
-    ratings. Only when ANTHROPIC_API_KEY is set, and at most once a day.
+    ratings, at most once a day. Made with the Claude Code command line when
+    it is installed and logged in (uses a Claude subscription, no API
+    credits), otherwise with the API when ANTHROPIC_API_KEY is set.
 
 The catalogs reuse the site's Trakt app, so no other app takes a slot.
 
@@ -19,7 +21,10 @@ Run by hand: python3 stremio_catalogs.py [username] [--ai]
 import json
 import os
 import secrets
+import shutil
+import subprocess
 import sys
+import tempfile
 import time
 from datetime import datetime, timezone
 
@@ -223,8 +228,28 @@ def _taste(username):
     )
 
 
-def _ask_claude(username):
-    import anthropic  # optional dependency: only needed for the AI catalogs
+AI_SYSTEM = (
+    'You recommend movies and TV series to one person, based on what they '
+    'watched and how they rated it. Suggest real, released titles only, '
+    'with their original release year, and never anything they have '
+    'already watched. Prefer titles they are unlikely to have heard of '
+    'over the most obvious blockbusters.'
+)
+
+
+def _ai_request(username):
+    return (
+        f'{_taste(username)}\n\n'
+        'Make exactly two lists: one of type "movie" and one of type "series". '
+        f'Give each about {AI_PICKS} picks around one theme you see in this '
+        'taste, and a short catalog name of at most 40 characters naming that '
+        'theme (for example "Slow-burn sci-fi mysteries").'
+    )
+
+
+def _ask_claude_api(username):
+    """The picks from the Claude API: needs ANTHROPIC_API_KEY and API credits."""
+    import anthropic  # optional dependency: only needed for this backend
 
     client = anthropic.Anthropic()
     response = client.beta.messages.create(
@@ -236,28 +261,63 @@ def _ask_claude(username):
             'effort': 'medium',
             'format': {'type': 'json_schema', 'schema': AI_SCHEMA},
         },
-        system=(
-            'You recommend movies and TV series to one person, based on what they '
-            'watched and how they rated it. Suggest real, released titles only, '
-            'with their original release year, and never anything they have '
-            'already watched. Prefer titles they are unlikely to have heard of '
-            'over the most obvious blockbusters.'
-        ),
-        messages=[{
-            'role': 'user',
-            'content': (
-                f'{_taste(username)}\n\n'
-                'Make exactly two lists: one of type "movie" and one of type "series". '
-                f'Give each about {AI_PICKS} picks around one theme you see in this '
-                'taste, and a short catalog name of at most 40 characters naming that '
-                'theme (for example "Slow-burn sci-fi mysteries").'
-            ),
-        }],
+        system=AI_SYSTEM,
+        messages=[{'role': 'user', 'content': _ai_request(username)}],
     )
     if response.stop_reason == 'refusal':
         raise RuntimeError('Claude declined the request')
     text = next(b.text for b in response.content if b.type == 'text')
     return json.loads(text)['lists']
+
+
+def _ask_claude_code(username):
+    """The picks from the Claude Code command line (claude -p), which runs on a
+    Claude subscription's usage instead of API credits."""
+    result = subprocess.run(
+        [_claude_bin(), '-p',
+         '--output-format', 'json',
+         '--json-schema', json.dumps(AI_SCHEMA),
+         '--append-system-prompt', AI_SYSTEM,
+         '--model', AI_MODEL,
+         '--tools', '',
+         '--no-session-persistence'],
+        input=_ai_request(username),
+        capture_output=True, text=True, timeout=900,
+        # Outside the project, so no project instructions are loaded
+        cwd=tempfile.gettempdir(),
+    )
+    try:
+        out = json.loads(result.stdout)
+    except ValueError:
+        raise RuntimeError(f'claude exited {result.returncode}: '
+                           f'{(result.stderr or result.stdout).strip()[:300]}')
+    if out.get('is_error') or not isinstance(out.get('structured_output'), dict):
+        raise RuntimeError(f"claude failed: {str(out.get('result'))[:300]}")
+    return out['structured_output']['lists']
+
+
+def _claude_bin():
+    # systemd services don't have ~/.local/bin, where the installer puts it
+    return (os.getenv('CLAUDE_BIN') or shutil.which('claude')
+            or os.path.expanduser('~/.local/bin/claude'))
+
+
+def ai_backend():
+    """'claude-code', 'api' or None. AI_BACKEND picks one; by default Claude Code
+    when it is installed, since it costs no API credits."""
+    wanted = os.getenv('AI_BACKEND', '').strip().lower()
+    if wanted in ('off', 'none'):
+        return None
+    has_cli = os.path.exists(_claude_bin())
+    if wanted == 'claude-code' or (not wanted and has_cli):
+        return 'claude-code' if has_cli else None
+    return 'api' if os.getenv('ANTHROPIC_API_KEY') else None
+
+
+def _ask_claude(username):
+    if ai_backend() == 'claude-code':
+        return _ask_claude_code(username)
+    return _ask_claude_api(username)
 
 
 def _cinemeta_find(kind, title, year):
@@ -305,7 +365,7 @@ def load(username):
 
 
 def ai_enabled():
-    return bool(os.getenv('ANTHROPIC_API_KEY'))
+    return ai_backend() is not None
 
 
 def sync_user(username, force_ai=False):
