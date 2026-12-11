@@ -6,12 +6,10 @@ Only catalogs are served. The ids are IMDb ids, so Stremio's own Cinemeta
 addon fills in the details and stream addons work as usual.
 """
 import os
-from urllib.parse import urlsplit
 
-from flask import Blueprint, abort, jsonify, render_template, request, session, url_for
+from flask import Blueprint, abort, jsonify, render_template, request, session
 
 import stremio_catalogs
-import trakt_oauth
 import trakt_ratings
 import trakt_recommendations
 
@@ -51,22 +49,7 @@ def _cors(response):
 @bp.route('/<key>/manifest.json')
 def manifest(key):
     username = _user(key)
-    return jsonify({
-        'id': f'net.trakt-history.{username.lower()}',
-        'version': '1.0.0',
-        'name': f'Trakt picks for {username}',
-        'description': "Trakt's recommendations, titles related to what you watched "
-                       'and AI picks, without anything you have seen.',
-        'resources': ['catalog'],
-        'types': ['movie', 'series'],
-        'idPrefixes': ['tt'],
-        'catalogs': [
-            {'type': c['type'], 'id': c['id'], 'name': c['name'],
-             'extra': [{'name': 'skip', 'isRequired': False}]}
-            for c in _user_catalogs(username) if c['metas']
-        ],
-        'behaviorHints': {'configurable': False},
-    })
+    return jsonify(stremio_catalogs.manifest(username, _user_catalogs(username)))
 
 
 @bp.route('/<key>/catalog/<kind>/<cid>.json')
@@ -90,11 +73,7 @@ def install():
     username = session.get('trakt_user')
     if not username:
         return render_template('stremio.html', username=None)
-    path = url_for('stremio.manifest', key=stremio_catalogs.addon_key(username))
-    # The site runs behind a proxy, so its public origin comes from the login's
-    # redirect URI rather than from the request
-    origin = urlsplit(trakt_oauth.REDIRECT_URI or request.host_url)
-    url = f'{origin.scheme}://{origin.netloc}{path}'
+    url = stremio_catalogs.manifest_url(username, request.host_url)
     saved = stremio_catalogs.load(username)
     return render_template(
         'stremio.html', username=username, manifest_url=url,

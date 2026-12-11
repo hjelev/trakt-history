@@ -184,8 +184,11 @@ They are rebuilt with each scheduled history update and reuse the site's Trakt
 app, which also stops other addons (like Watchly) from needing a second app.
 Build them by hand with `python3 stremio_catalogs.py <username> [--ai]`.
 
-Stremio keeps catalog names from install time, so reinstall the addon to see
-new "Because you watched" names. Its contents update without that.
+Stremio keeps catalog names from install time, so new catalogs and names only
+show after a reinstall. With `STREMIO_AUTH_KEY` (the authKey of a Stremio login)
+in `.env`, each rebuild that changes them updates the primary user's installed
+addon in their Stremio account instead, and the apps pick it up on their next
+sync. Catalog contents update without either.
 
 ## 🖥️ Running as a Service (Linux)
 

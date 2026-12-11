@@ -36,7 +36,7 @@
     <p>None yet: they are made with the next history update.</p>
     {% endif %}
     {% if updated %}<p><small>Updated {{ updated[:16]|replace('T', ' ') }} UTC.{% if not ai_enabled %} AI picks are off: install Claude Code on the server, or set ANTHROPIC_API_KEY.{% endif %}</small></p>{% endif %}
-    <p><small>Catalog names come from the addon's manifest, which Stremio keeps from install time. Reinstall the addon to see new "Because you watched" names.</small></p>
+    <p><small>Catalog names come from the addon's manifest, which Stremio keeps from install time. Reinstall the addon to see new ones, unless the server updates your Stremio account itself (STREMIO_AUTH_KEY).</small></p>
     {% endif %}
   </main>
 </body>

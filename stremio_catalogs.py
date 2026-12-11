@@ -27,6 +27,7 @@ import sys
 import tempfile
 import time
 from datetime import datetime, timezone
+from urllib.parse import urlsplit
 
 import requests
 
@@ -38,6 +39,7 @@ DATA_DIR = trakt_oauth.DATA_DIR
 KEYS_PATH = os.path.join(DATA_DIR, 'stremio_keys.json')
 
 CINEMETA = 'https://v3-cinemeta.strem.io'
+STREMIO_API = 'https://api.strem.io/api'
 POSTER = 'https://images.metahub.space/poster/medium/{}/img'
 
 SEED_MOVIES = 3          # "Because you watched" rows for movies...
@@ -411,9 +413,77 @@ def sync_user(username, force_ai=False):
 
     saved['updated'] = datetime.now(timezone.utc).isoformat(timespec='seconds')
     trakt_ratings.write_json(data_path(username), saved)
+    push_to_stremio(username, saved)
+    trakt_ratings.write_json(data_path(username), saved)
     print(f"Stremio catalogs for {username}: {len(saved.get('related') or [])} related, "
           f"{len(saved.get('ai') or [])} AI")
     return True
+
+
+def manifest_url(username, fallback_origin='http://localhost:5000'):
+    """The public URL of the user's addon. The site runs behind a proxy, so the
+    origin comes from the login's redirect URI rather than from a request."""
+    origin = urlsplit(trakt_oauth.REDIRECT_URI or fallback_origin)
+    return f'{origin.scheme}://{origin.netloc}/stremio/{addon_key(username)}/manifest.json'
+
+
+def manifest(username, cats):
+    return {
+        'id': f'net.trakt-history.{username.lower()}',
+        'version': '1.0.0',
+        'name': f'Trakt picks for {username}',
+        'description': "Trakt's recommendations, titles related to what you watched "
+                       'and AI picks, without anything you have seen.',
+        'resources': ['catalog'],
+        'types': ['movie', 'series'],
+        'idPrefixes': ['tt'],
+        'catalogs': [
+            {'type': c['type'], 'id': c['id'], 'name': c['name'],
+             'extra': [{'name': 'skip', 'isRequired': False}]}
+            for c in cats if c['metas']
+        ],
+        'behaviorHints': {'configurable': False},
+    }
+
+
+def _stremio(method, auth_key, **body):
+    response = requests.post(f'{STREMIO_API}/{method}', timeout=30, json={
+        'type': method[0].upper() + method[1:], 'authKey': auth_key, **body})
+    response.raise_for_status()
+    data = response.json()
+    if data.get('error') or 'result' not in data:
+        raise RuntimeError(f"Stremio {method}: {data.get('error')}")
+    return data['result']
+
+
+def push_to_stremio(username, saved):
+    """Put the addon's current manifest into the user's Stremio account, as a
+    reinstall would, when its catalogs changed since the last push. Stremio
+    keeps a copy of the manifest, so new catalogs and names don't show
+    otherwise. Only for PRIMARY_USER, with STREMIO_AUTH_KEY set."""
+    auth_key = os.getenv('STREMIO_AUTH_KEY')
+    if not auth_key or username != os.getenv('PRIMARY_USER'):
+        return
+    url = manifest_url(username)
+    fresh = manifest(username, catalogs(username))
+    signature = [[c['id'], c['name']] for c in fresh['catalogs']]
+    if saved.get('pushed_catalogs') == signature:
+        return
+    try:
+        addons = _stremio('addonCollectionGet', auth_key, update=True)['addons']
+        ours = next((a for a in addons if a.get('transportUrl') == url
+                     or (a.get('manifest') or {}).get('id') == fresh['id']), None)
+        if ours:  # in place, so it keeps its position among the addons
+            ours.update(transportUrl=url, manifest=fresh)
+        else:
+            addons.append({'transportUrl': url, 'transportName': 'http', 'manifest': fresh,
+                           'flags': {'official': False, 'protected': False}})
+        _stremio('addonCollectionSet', auth_key, addons=addons)
+    except (requests.RequestException, ValueError, RuntimeError, KeyError) as e:
+        print(f'Warning: Stremio addon update for {username} failed: {e}')
+        return
+    saved['pushed_catalogs'] = signature
+    print(f"Stremio: {'updated' if ours else 'installed'} the addon with {len(signature)} catalogs")
 
 
 def catalogs(username):
@@ -433,5 +503,5 @@ if __name__ == '__main__':
     args = [a for a in sys.argv[1:] if not a.startswith('--')]
     user = args[0] if args else os.getenv('PRIMARY_USER')
     ok = sync_user(user, force_ai='--ai' in sys.argv)
-    print(f'Addon URL path: /stremio/{addon_key(user)}/manifest.json')
+    print(f'Addon URL: {manifest_url(user)}')
     sys.exit(0 if ok else 1)
