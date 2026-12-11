@@ -20,12 +20,16 @@ import trakt_cast
 import trakt_oauth
 import trakt_ratings
 import trakt_recommendations
+import threading
+import stremio_addon
+import stremio_catalogs
 
 APP = Flask(__name__, template_folder='templates')
 # The key signs login sessions, so there is no guessable default: without
 # FLASK_SECRET a random one is used and logins end when the app restarts.
 APP.secret_key = os.getenv('FLASK_SECRET') or secrets.token_hex(32)
 APP.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+APP.register_blueprint(stremio_addon.bp)
 
 # NOTE: Background updates are handled by a dedicated systemd service running
 # scheduler.py (trakt-scheduler.service), independent of this web app. The web
@@ -741,6 +745,9 @@ def trakt_callback():
     except Exception as e:
         # The scheduler will pick the ratings up; don't fail the login over it
         APP.logger.warning('Ratings sync after login failed for %s: %s', username, e)
+    # First Stremio catalogs in the background; later ones come with history updates
+    if not stremio_catalogs.load(username):
+        threading.Thread(target=stremio_catalogs.sync_user, args=(username,), daemon=True).start()
     flash(f'Logged in as {username}.', 'success')
     return redirect(url_for('index', user=username))
 

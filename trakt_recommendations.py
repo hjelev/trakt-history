@@ -16,8 +16,9 @@ import requests
 import trakt_oauth
 import trakt_ratings
 
-# More than the site shows: it leaves out titles watched since the last sync
-FETCH_LIMIT = 40
+# More than the site shows: it leaves out watched titles, and the Stremio
+# addon shows more of them
+FETCH_LIMIT = 100
 
 
 def _fetch(kind, access_token):

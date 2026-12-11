@@ -1,0 +1,362 @@
+#!/usr/bin/env python3
+"""
+Recommendation catalogs for the site's Stremio addon.
+
+sync_user() builds a user's catalogs and saves them in
+_data/stremio_catalogs[_<user>].json; the addon only reads that file, so
+Stremio's requests never wait on Trakt or Claude. The scheduler calls it after
+each history update, for users who have logged in on the site.
+
+  - Recommended: Trakt's own picks (trakt_recommendations.py's file)
+  - Because you watched X: Trakt's related titles for the latest watches
+  - AI picks: two themed lists from Claude, read from the user's history and
+    ratings. Only when ANTHROPIC_API_KEY is set, and at most once a day.
+
+The catalogs reuse the site's Trakt app, so no other app takes a slot.
+
+Run by hand: python3 stremio_catalogs.py [username] [--ai]
+"""
+import json
+import os
+import secrets
+import sys
+import time
+from datetime import datetime, timezone
+
+import requests
+
+import trakt_oauth
+import trakt_ratings
+import trakt_recommendations
+
+DATA_DIR = trakt_oauth.DATA_DIR
+KEYS_PATH = os.path.join(DATA_DIR, 'stremio_keys.json')
+
+CINEMETA = 'https://v3-cinemeta.strem.io'
+POSTER = 'https://images.metahub.space/poster/medium/{}/img'
+
+SEED_MOVIES = 3          # "Because you watched" rows for movies...
+SEED_SHOWS = 2           # ...and for shows
+RELATED_LIMIT = 40
+RELATED_MAX_AGE = 12 * 3600
+AI_MAX_AGE = 24 * 3600
+AI_PICKS = 25
+AI_MODEL = os.getenv('AI_MODEL', 'claude-opus-5-5')
+# Pause between Trakt calls: the Pi shares the app's rate limit with the updater
+TRAKT_PAUSE = 1.0
+
+
+# --- Addon keys: the secret part of each user's addon URL -------------------
+
+def _keys():
+    return trakt_ratings._read_json(KEYS_PATH, {})
+
+
+def addon_key(username):
+    """The user's addon key, made on first use."""
+    keys = _keys()
+    if username not in keys:
+        keys[username] = secrets.token_urlsafe(18)
+        trakt_ratings.write_json(KEYS_PATH, keys)
+        os.chmod(KEYS_PATH, 0o600)
+    return keys[username]
+
+
+def user_for_key(key):
+    return next((u for u, k in _keys().items() if secrets.compare_digest(k, key or '')), None)
+
+
+# --- What the user has seen --------------------------------------------------
+
+def _raw(username):
+    return trakt_ratings._read_json(trakt_ratings._data_path(username, 'raw'), [])
+
+
+def _media(entry):
+    """(stremio type, the movie or show dict) of a raw history entry."""
+    if entry.get('type') == 'movie':
+        return 'movie', entry.get('movie') or {}
+    return 'series', entry.get('show') or {}
+
+
+def watched_imdb(username):
+    """IMDb ids of every movie and show in the user's history."""
+    seen = set()
+    for entry in _raw(username):
+        imdb = (_media(entry)[1].get('ids') or {}).get('imdb')
+        if imdb:
+            seen.add(imdb)
+    for it in trakt_ratings._read_json(trakt_ratings._data_path(username, 'history'), {}).get('items', []):
+        if it.get('type') == 'movie' and (it.get('ids') or {}).get('imdb'):
+            seen.add(it['ids']['imdb'])
+    return seen
+
+
+def _recent_titles(username):
+    """Distinct watched titles, latest first: [(type, media dict, watched_at)]."""
+    out, seen = [], set()
+    raw = sorted(_raw(username), key=lambda e: e.get('watched_at') or '', reverse=True)
+    for entry in raw:
+        kind, media = _media(entry)
+        tid = (media.get('ids') or {}).get('trakt')
+        if tid and (kind, tid) not in seen:
+            seen.add((kind, tid))
+            out.append((kind, media, entry.get('watched_at')))
+    return out
+
+
+def _meta(kind, imdb, name, year=None):
+    meta = {'id': imdb, 'type': kind, 'name': name, 'poster': POSTER.format(imdb)}
+    if year:
+        meta['releaseInfo'] = str(year)
+    return meta
+
+
+# --- Trakt: recommendations and related titles ------------------------------
+
+def recommended(username):
+    """Trakt's recommendations as {'movie': [meta], 'series': [meta]}, unwatched only."""
+    seen = watched_imdb(username)
+    found = trakt_recommendations.load(username)
+    out = {}
+    for kind, key in (('movie', 'movies'), ('series', 'shows')):
+        out[kind] = [_meta(kind, t['ids']['imdb'], t.get('title'), t.get('year'))
+                     for t in found.get(key) or []
+                     if (t.get('ids') or {}).get('imdb') and t['ids']['imdb'] not in seen]
+    return out
+
+
+def _related(kind, trakt_id, access_token):
+    path = 'movies' if kind == 'movie' else 'shows'
+    response = requests.get(
+        f'{trakt_oauth.API_BASE}/{path}/{trakt_id}/related',
+        headers=trakt_oauth.build_headers(access_token),
+        params={'limit': RELATED_LIMIT},
+        timeout=30,
+    )
+    response.raise_for_status()
+    return response.json()
+
+
+def because_you_watched(username, access_token, seen):
+    """A catalog per recently watched title, from Trakt's related titles."""
+    catalogs = []
+    recent = _recent_titles(username)
+    for kind, wanted in (('movie', SEED_MOVIES), ('series', SEED_SHOWS)):
+        seeds = [(m, w) for k, m, w in recent if k == kind][:wanted]
+        for n, (media, _) in enumerate(seeds, 1):
+            try:
+                rows = _related(kind, media['ids']['trakt'], access_token)
+            except (requests.RequestException, ValueError) as e:
+                print(f'Warning: related titles for {media.get("title")} not readable: {e}')
+                continue
+            finally:
+                time.sleep(TRAKT_PAUSE)
+            metas = [_meta(kind, r['ids']['imdb'], r.get('title'), r.get('year'))
+                     for r in rows
+                     if (r.get('ids') or {}).get('imdb') and r['ids']['imdb'] not in seen]
+            if metas:
+                catalogs.append({
+                    'id': f'byw-{kind}-{n}',
+                    'type': kind,
+                    'name': f'Because you watched {media.get("title")}',
+                    'metas': metas,
+                })
+    return catalogs
+
+
+# --- Claude: themed picks ----------------------------------------------------
+
+AI_SCHEMA = {
+    'type': 'object',
+    'properties': {
+        'lists': {
+            'type': 'array',
+            'items': {
+                'type': 'object',
+                'properties': {
+                    'type': {'type': 'string', 'enum': ['movie', 'series']},
+                    'name': {'type': 'string'},
+                    'picks': {
+                        'type': 'array',
+                        'items': {
+                            'type': 'object',
+                            'properties': {
+                                'title': {'type': 'string'},
+                                'year': {'type': 'integer'},
+                            },
+                            'required': ['title', 'year'],
+                            'additionalProperties': False,
+                        },
+                    },
+                },
+                'required': ['type', 'name', 'picks'],
+                'additionalProperties': False,
+            },
+        },
+    },
+    'required': ['lists'],
+    'additionalProperties': False,
+}
+
+
+def _taste(username):
+    """The user's history as prompt text: favourites, recent and all seen titles."""
+    items = trakt_ratings._read_json(trakt_ratings._data_path(username, 'history'), {}).get('items', [])
+    rated, seen_titles = {}, {}
+    for it in items:
+        if it.get('type') == 'episode':
+            name = f"{(it.get('show') or {}).get('title') or it.get('title')} (series, {it.get('year')})"
+        else:
+            name = f"{it.get('title')} ({it.get('type')}, {it.get('year')})"
+        seen_titles.setdefault(name, it.get('watched_at') or '')
+        if it.get('rating'):
+            rated[name] = max(rated.get(name, 0), it['rating'])
+    by_date = sorted(seen_titles, key=seen_titles.get, reverse=True)
+    loved = [n for n, r in sorted(rated.items(), key=lambda x: -x[1]) if r >= 8]
+    disliked = [n for n, r in rated.items() if r <= 4]
+    return (
+        f"Rated 8-10 out of 10:\n" + '\n'.join(loved[:60] or ['(none)']) +
+        f"\n\nRated 4 or lower:\n" + '\n'.join(disliked[:30] or ['(none)']) +
+        f"\n\nWatched most recently:\n" + '\n'.join(by_date[:40]) +
+        f"\n\nEverything already watched (never suggest these):\n" + '\n'.join(sorted(seen_titles))
+    )
+
+
+def _ask_claude(username):
+    import anthropic  # optional dependency: only needed for the AI catalogs
+
+    client = anthropic.Anthropic()
+    response = client.beta.messages.create(
+        model=AI_MODEL,
+        max_tokens=16000,
+        betas=['server-side-fallback-2026-07-01'],
+        fallbacks='default',
+        output_config={
+            'effort': 'medium',
+            'format': {'type': 'json_schema', 'schema': AI_SCHEMA},
+        },
+        system=(
+            'You recommend movies and TV series to one person, based on what they '
+            'watched and how they rated it. Suggest real, released titles only, '
+            'with their original release year, and never anything they have '
+            'already watched. Prefer titles they are unlikely to have heard of '
+            'over the most obvious blockbusters.'
+        ),
+        messages=[{
+            'role': 'user',
+            'content': (
+                f'{_taste(username)}\n\n'
+                'Make exactly two lists: one of type "movie" and one of type "series". '
+                f'Give each about {AI_PICKS} picks around one theme you see in this '
+                'taste, and a short catalog name of at most 40 characters naming that '
+                'theme (for example "Slow-burn sci-fi mysteries").'
+            ),
+        }],
+    )
+    if response.stop_reason == 'refusal':
+        raise RuntimeError('Claude declined the request')
+    text = next(b.text for b in response.content if b.type == 'text')
+    return json.loads(text)['lists']
+
+
+def _cinemeta_find(kind, title, year):
+    """IMDb id of a title by name and year, from Stremio's own catalog."""
+    response = requests.get(
+        f'{CINEMETA}/catalog/{kind}/top/search={requests.utils.quote(title)}.json',
+        timeout=20,
+    )
+    response.raise_for_status()
+    for meta in response.json().get('metas') or []:
+        released = str(meta.get('releaseInfo') or '')[:4]
+        if released.isdigit() and abs(int(released) - int(year)) <= 1:
+            return meta.get('id'), meta.get('name')
+    return None, None
+
+
+def ai_picks(username, seen):
+    catalogs = []
+    for n, lst in enumerate(_ask_claude(username), 1):
+        kind = lst['type']
+        metas, ids = [], set()
+        for pick in lst['picks']:
+            try:
+                imdb, name = _cinemeta_find(kind, pick['title'], pick['year'])
+            except (requests.RequestException, ValueError) as e:
+                print(f'Warning: Cinemeta lookup of {pick["title"]} failed: {e}')
+                continue
+            if imdb and imdb.startswith('tt') and imdb not in seen and imdb not in ids:
+                ids.add(imdb)
+                metas.append(_meta(kind, imdb, name, pick['year']))
+        if metas:
+            catalogs.append({'id': f'ai-{kind}-{n}', 'type': kind,
+                             'name': f'AI: {lst["name"]}', 'metas': metas})
+    return catalogs
+
+
+# --- The saved catalogs ------------------------------------------------------
+
+def data_path(username):
+    return trakt_ratings._data_path(username, 'stremio_catalogs')
+
+
+def load(username):
+    return trakt_ratings._read_json(data_path(username), {})
+
+
+def ai_enabled():
+    return bool(os.getenv('ANTHROPIC_API_KEY'))
+
+
+def sync_user(username, force_ai=False):
+    """Refresh what is due. On failure a part keeps its last catalogs."""
+    token = trakt_oauth.get_valid_access_token(username)
+    if not token:
+        print(f'Stremio catalogs: {username} has to log in on the site first')
+        return False
+    saved = load(username)
+    now = time.time()
+    seen = watched_imdb(username)
+    seeds = [m['ids']['trakt'] for _, m, _ in _recent_titles(username)[:20]]
+
+    if (now - saved.get('related_at', 0) > RELATED_MAX_AGE
+            or saved.get('related_seeds') != seeds):
+        found = because_you_watched(username, token, seen)
+        if found:
+            saved.update(related=found, related_at=now, related_seeds=seeds)
+
+    if ai_enabled() and (force_ai or now - saved.get('ai_at', 0) > AI_MAX_AGE):
+        try:
+            found = ai_picks(username, seen)
+        except Exception as e:  # any API, parsing or import problem: keep the old picks
+            print(f'Warning: AI picks for {username} failed: {e}')
+        else:
+            if found:
+                saved.update(ai=found, ai_at=now)
+
+    saved['updated'] = datetime.now(timezone.utc).isoformat(timespec='seconds')
+    trakt_ratings.write_json(data_path(username), saved)
+    print(f"Stremio catalogs for {username}: {len(saved.get('related') or [])} related, "
+          f"{len(saved.get('ai') or [])} AI")
+    return True
+
+
+def catalogs(username):
+    """Every catalog of the user, as [{'id', 'type', 'name', 'metas'}], filtered
+    against the current history so a title disappears once it is watched."""
+    seen = watched_imdb(username)
+    recs = recommended(username)
+    saved = load(username)
+    out = [{'id': f'trakt-recs-{kind}', 'type': kind, 'metas': recs[kind],
+            'name': 'Trakt Recommended'} for kind in ('movie', 'series')]
+    for cat in (saved.get('related') or []) + (saved.get('ai') or []):
+        out.append(dict(cat, metas=[m for m in cat['metas'] if m['id'] not in seen]))
+    return out
+
+
+if __name__ == '__main__':
+    args = [a for a in sys.argv[1:] if not a.startswith('--')]
+    user = args[0] if args else os.getenv('PRIMARY_USER')
+    ok = sync_user(user, force_ai='--ai' in sys.argv)
+    print(f'Addon URL path: /stremio/{addon_key(user)}/manifest.json')
+    sys.exit(0 if ok else 1)

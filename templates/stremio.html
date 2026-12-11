@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Stremio addon – Trakt history</title>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
+  <link href="{{ url_for('static', filename='css/site.css') }}" rel="stylesheet">
+  <style>
+    .stremio { max-width: 44rem; margin: 3rem auto; padding: 0 1.25rem; line-height: 1.5; }
+    .stremio h1 { font-stretch: 125%; font-weight: 800; }
+    .stremio code { display: block; padding: .6rem .8rem; overflow-wrap: anywhere; background: color-mix(in srgb, currentColor 8%, transparent); border-radius: 4px; }
+    .stremio .install { display: inline-block; margin: 1rem 0; padding: .6rem 1.1rem; font-weight: 700; color: #fff; background: #7b5bf5; border-radius: 4px; text-decoration: none; }
+    .stremio li span { opacity: .6; }
+  </style>
+</head>
+<body>
+  <main class="stremio">
+    <p><a href="{{ url_for('index') }}">← Back to the history</a></p>
+    <h1>Stremio addon</h1>
+    {% if not username %}
+    <p>Log in with Trakt first: the addon is made from your own recommendations and history.</p>
+    <p><a href="{{ url_for('login') }}">Log in with Trakt</a></p>
+    {% else %}
+    <p>Your catalogs as a Stremio addon. It uses this site's Trakt app, so it takes no app slot of its own, and it leaves out everything you have watched.</p>
+    <a class="install" href="{{ stremio_url }}">Install in Stremio</a>
+    <p>Or paste this into Stremio's addon search. Keep it private: anyone with it sees your recommendations.</p>
+    <code>{{ manifest_url }}</code>
+    <h2>Catalogs</h2>
+    {% if catalogs %}
+    <ul>
+      {% for c in catalogs %}<li>{{ c.name }} <span>{{ 'movies' if c.type == 'movie' else 'series' }}, {{ c.metas|length }}</span></li>{% endfor %}
+    </ul>
+    {% else %}
+    <p>None yet: they are made with the next history update.</p>
+    {% endif %}
+    {% if updated %}<p><small>Updated {{ updated[:16]|replace('T', ' ') }} UTC.{% if not ai_enabled %} AI picks are off: set ANTHROPIC_API_KEY on the server.{% endif %}</small></p>{% endif %}
+    <p><small>Catalog names come from the addon's manifest, which Stremio keeps from install time. Reinstall the addon to see new "Because you watched" names.</small></p>
+    {% endif %}
+  </main>
+</body>
+</html>

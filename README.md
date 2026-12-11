@@ -16,6 +16,7 @@ A modern Flask web application to view, search, and analyze your Trakt.tv watch 
 - 🎭 **Actors** - Browse every actor you've watched and open their titles
 - 🏷️ **Genres** - Browse movies and shows by genre
 - 💡 **Recommendations** - Trakt's picks for the primary user on the home page (needs a Trakt login on the site)
+- 🍿 **Stremio Addon** - Recommendation catalogs for Stremio from the site's own Trakt app, so no extra app slot
 - 🔍 **Smart Search** - Search across titles, actors, and years instantly
 - ⭐ **Personal Ratings** - Display your ratings from Trakt on each poster
 - 🖼️ **Beautiful Posters** - High-quality poster thumbnails from RatingPosterDB
@@ -160,6 +161,28 @@ Navigate to `http://localhost:5000` to explore your watch history with:
 - **Search**: Find content by title, actor, or year
 - **Sorting**: Sort by watch date, title, or rating
 - **Pagination**: Navigate through your complete history
+
+## 🍿 Stremio Addon
+
+Every user who has logged in on the site gets a personal Stremio addon. Open
+**Stremio** next to your name on the site (`/stremio`) and press *Install in
+Stremio*, or paste the manifest URL into Stremio's addon search. The URL holds a
+secret key, so keep it private.
+
+The catalogs leave out everything you have watched:
+
+- **Trakt Recommended** (movies and series) - Trakt's personal recommendations
+- **Because you watched X** - Trakt's related titles for your 3 latest movies and 2 latest shows
+- **AI: <theme>** (movies and series) - two themed lists Claude picks from your ratings and
+  history, once a day. Only when `ANTHROPIC_API_KEY` is set in `.env` (model: `AI_MODEL`,
+  default `claude-opus-5-5`)
+
+They are rebuilt with each scheduled history update and reuse the site's Trakt
+app, which also stops other addons (like Watchly) from needing a second app.
+Build them by hand with `python3 stremio_catalogs.py <username> [--ai]`.
+
+Stremio keeps catalog names from install time, so reinstall the addon to see
+new "Because you watched" names. Its contents update without that.
 
 ## 🖥️ Running as a Service (Linux)
 

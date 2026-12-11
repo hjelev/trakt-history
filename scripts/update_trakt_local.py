@@ -35,6 +35,8 @@ import trakt_history
 import trakt_cast
 import trakt_ratings
 import trakt_recommendations
+import trakt_oauth
+import stremio_catalogs
 
 # Load environment to get primary user
 load_dotenv(os.path.join(TRAKT_DIR, '.env'))
@@ -428,10 +430,15 @@ def main():
     print("\n=== Syncing ratings from Trakt ===")
     trakt_ratings.sync_user(username)
 
-    if username == PRIMARY_USER:
-        # The home page shows only this user's recommendations
+    # The home page shows the primary user's recommendations; the Stremio
+    # addon needs them for everyone who has logged in
+    logged_in = trakt_oauth.load_token(username) is not None
+    if username == PRIMARY_USER or logged_in:
         print("\n=== Fetching recommendations from Trakt ===")
         trakt_recommendations.sync_user(username)
+    if logged_in:
+        print("\n=== Building Stremio catalogs ===")
+        stremio_catalogs.sync_user(username)
 
     print(f'Generation time: {generation_time_seconds:.2f} seconds')
 

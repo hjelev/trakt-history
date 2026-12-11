@@ -93,7 +93,7 @@
       </form>
 
       {% if session.trakt_user %}
-      <p class="session">{{ session.trakt_user }} <a href="{{ url_for('logout') }}">Log out</a></p>
+      <p class="session">{{ session.trakt_user }} <a href="{{ url_for('stremio.install') }}">Stremio</a> <a href="{{ url_for('logout') }}">Log out</a></p>
       {% elif login_enabled %}
       <p class="session"><a href="{{ url_for('login') }}">Log in with Trakt</a></p>
       {% endif %}

@@ -76,7 +76,7 @@ def run_update_for_user(username):
                 # Surface ratings outcomes and problems at INFO regardless of
                 # where they appear in stdout
                 for line in lines:
-                    if any(kw in line for kw in ('Ratings', 'Loaded', 'Warning', 'Error')):
+                    if any(kw in line for kw in ('Ratings', 'Recommendations', 'Stremio', 'Loaded', 'Warning', 'Error')):
                         logger.info(f"  {line.strip()}")
                 # Log last 10 lines
                 for line in lines[-10:]:
