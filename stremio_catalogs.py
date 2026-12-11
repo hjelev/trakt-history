@@ -285,6 +285,9 @@ def _ask_claude_code(username):
         capture_output=True, text=True, timeout=900,
         # Outside the project, so no project instructions are loaded
         cwd=tempfile.gettempdir(),
+        # An API key would take precedence over the subscription login
+        env={k: v for k, v in os.environ.items()
+             if k not in ('ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN')},
     )
     try:
         out = json.loads(result.stdout)
