@@ -9,8 +9,9 @@ each history update, for users who have logged in on the site.
 
   - Recommended: Trakt's own picks (trakt_recommendations.py's file)
   - Because you watched X: Trakt's related titles for the latest watches
-  - AI picks: two themed lists from Claude, read from the user's history and
-    ratings, at most once a day. Made with the Claude Code command line when
+  - AI picks: themed lists from Claude, read from the user's history and
+    ratings, at most once a day. Users can change what the lists are about
+    on the site's /stremio page (save_instructions). Made with the Claude Code command line when
     it is installed and logged in (uses a Claude subscription, no API
     credits), otherwise with the API when ANTHROPIC_API_KEY is set.
 
@@ -20,6 +21,7 @@ Run by hand: python3 stremio_catalogs.py [username] [--ai]
 """
 import json
 import os
+import re
 import secrets
 import shutil
 import subprocess
@@ -182,7 +184,7 @@ AI_SCHEMA = {
             'items': {
                 'type': 'object',
                 'properties': {
-                    'focus': {'type': 'string', 'enum': ['theme', 'loved']},
+                    'focus': {'type': 'string'},
                     'type': {'type': 'string', 'enum': ['movie', 'series']},
                     'name': {'type': 'string'},
                     'picks': {
@@ -243,19 +245,55 @@ AI_SYSTEM = (
 )
 
 
+DEFAULT_INSTRUCTIONS = (
+    'Make four lists, one of each focus and type, each with about '
+    f'{AI_PICKS} picks and a short catalog name of at most 40 characters:\n'
+    '- focus "theme", type "movie" and type "series": picks around one theme '
+    'you see in this taste, named after that theme (for example '
+    '"Slow-burn sci-fi mysteries").\n'
+    '- focus "loved", type "movie" and type "series": picks for someone who '
+    'loved and liked exactly the titles rated 7-10 above, weighing the loved '
+    'ones most; ignore the rest of the history except to avoid repeats. Name '
+    'it after a few of those titles (for example "If you loved Alita & '
+    'The Matrix").'
+)
+INSTRUCTIONS_MAX = 4000
+AI_MAX_LISTS = 8
+
+
+def _prefs_path(username):
+    return trakt_ratings._data_path(username, 'stremio_ai')
+
+
+def instructions(username):
+    """The user's own instructions for the AI lists, or the default ones."""
+    saved = trakt_ratings._read_json(_prefs_path(username), {}).get('instructions')
+    return saved or DEFAULT_INSTRUCTIONS
+
+
+def save_instructions(username, text):
+    """Keep the user's instructions (empty: back to the default) and make the
+    next update rebuild the AI lists with them."""
+    text = (text or '').replace('\r\n', '\n').strip()[:INSTRUCTIONS_MAX]
+    if text == DEFAULT_INSTRUCTIONS.strip():
+        text = ''
+    trakt_ratings.write_json(_prefs_path(username), {
+        'instructions': text,
+        'updated': datetime.now(timezone.utc).isoformat(timespec='seconds'),
+    })
+    saved = load(username)
+    if saved:
+        saved['ai_at'] = 0
+        trakt_ratings.write_json(data_path(username), saved)
+
+
 def _ai_request(username):
     return (
         f'{_taste(username)}\n\n'
-        'Make four lists, one of each focus and type, each with about '
-        f'{AI_PICKS} picks and a short catalog name of at most 40 characters:\n'
-        '- focus "theme", type "movie" and type "series": picks around one theme '
-        'you see in this taste, named after that theme (for example '
-        '"Slow-burn sci-fi mysteries").\n'
-        '- focus "loved", type "movie" and type "series": picks for someone who '
-        'loved and liked exactly the titles rated 7-10 above, weighing the loved '
-        'ones most; ignore the rest of the history except to avoid repeats. Name '
-        'it after a few of those titles (for example "If you loved Alita & '
-        'The Matrix").'
+        f'{instructions(username)}\n\n'
+        'Give every list a "focus": one or two lowercase words naming what it '
+        'is about, the same for the movie and series list of one idea. '
+        f'At most {AI_MAX_LISTS} lists.'
     )
 
 
@@ -349,10 +387,17 @@ def _cinemeta_find(kind, title, year):
     return None, None
 
 
+def _slug(text):
+    words = re.findall(r'[a-z0-9]+', (text or '').lower())
+    return '-'.join(words)[:24] or 'theme'
+
+
 def ai_picks(username, seen):
     catalogs = []
-    for lst in _ask_claude(username):
+    for lst in _ask_claude(username)[:AI_MAX_LISTS]:
         kind = lst['type']
+        if kind not in ('movie', 'series'):
+            continue
         metas, ids = [], set()
         for pick in lst['picks']:
             try:
@@ -363,12 +408,18 @@ def ai_picks(username, seen):
             if imdb and imdb.startswith('tt') and imdb not in seen and imdb not in ids:
                 ids.add(imdb)
                 metas.append(_meta(kind, imdb, name, pick['year']))
-        cid = f"ai-{lst.get('focus', 'theme')}-{kind}"
-        if metas and all(c['id'] != cid for c in catalogs):
+        # The id comes from the focus, so a list keeps its place in Stremio
+        # from one day to the next
+        base = f"ai-{_slug(lst.get('focus'))}-{kind}"
+        cid, n = base, 2
+        while any(c['id'] == cid for c in catalogs):
+            cid, n = f'{base}-{n}', n + 1
+        if metas:
             catalogs.append({'id': cid, 'type': kind, 'name': f'AI: {lst["name"]}', 'metas': metas})
-    # Stable order: the themed lists first, movies before series
+    # Stable order: the default themed lists first, movies before series;
+    # other lists in the order Claude gave them
     order = ['ai-theme-movie', 'ai-theme-series', 'ai-loved-movie', 'ai-loved-series']
-    return sorted(catalogs, key=lambda c: order.index(c['id']) if c['id'] in order else 9)
+    return sorted(catalogs, key=lambda c: order.index(c['id']) if c['id'] in order else len(order))
 
 
 # --- The saved catalogs ------------------------------------------------------

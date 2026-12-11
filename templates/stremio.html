@@ -13,12 +13,26 @@
     .stremio code { display: block; padding: .6rem .8rem; overflow-wrap: anywhere; background: color-mix(in srgb, currentColor 8%, transparent); border-radius: 4px; }
     .stremio .install { display: inline-block; margin: 1rem 0; padding: .6rem 1.1rem; font-weight: 700; color: #fff; background: #7b5bf5; border-radius: 4px; text-decoration: none; }
     .stremio li span { opacity: .6; }
+    .stremio textarea { box-sizing: border-box; width: 100%; min-height: 14rem; padding: .6rem .8rem; font: inherit; font-size: .95rem; line-height: 1.45; color: inherit; background: color-mix(in srgb, currentColor 5%, transparent); border: 1px solid color-mix(in srgb, currentColor 25%, transparent); border-radius: 4px; resize: vertical; }
+    .stremio .actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: .6rem 0; }
+    .stremio .actions button { padding: .5rem 1rem; font: inherit; font-weight: 600; color: inherit; background: transparent; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); border-radius: 4px; cursor: pointer; }
+    .stremio .actions button.primary { color: #fff; background: #7b5bf5; border-color: #7b5bf5; }
+    .stremio .actions button:disabled { opacity: .5; cursor: default; }
+    .stremio details summary { cursor: pointer; }
+    .stremio pre { white-space: pre-wrap; font-size: .9rem; opacity: .8; }
   </style>
 </head>
 <body>
   <main class="stremio">
     <p><a href="{{ url_for('index') }}">← Back to the history</a></p>
     <h1>Stremio addon</h1>
+    {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+    <ul class="flashes" role="status">
+      {% for category, message in messages %}<li class="flash-{{ category }}">{{ message }}</li>{% endfor %}
+    </ul>
+    {% endif %}
+    {% endwith %}
     {% if not username %}
     <p>Log in with Trakt first: the addon is made from your own recommendations and history.</p>
     <p><a href="{{ url_for('login') }}">Log in with Trakt</a></p>
@@ -36,6 +50,20 @@
     <p>None yet: they are made with the next history update.</p>
     {% endif %}
     {% if updated %}<p><small>Updated {{ updated[:16]|replace('T', ' ') }} UTC.{% if not ai_enabled %} AI picks are off: install Claude Code on the server, or set ANTHROPIC_API_KEY.{% endif %}</small></p>{% endif %}
+    <h2 id="ai">AI lists</h2>
+    <p>Tell Claude what lists to make. It always gets your ratings and history with these instructions, and never suggests anything you have watched. Each list needs a type (movie or series); Claude names the catalogs itself.</p>
+    <form method="post" action="{{ url_for('stremio.ai_instructions') }}">
+      <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
+      <textarea name="instructions" maxlength="{{ instructions_max }}" aria-label="Instructions for the AI lists">{{ instructions }}</textarea>
+      <div class="actions">
+        <button class="primary" name="action" value="save">Save</button>
+        <button name="action" value="rebuild" {% if not ai_enabled or rebuilding %}disabled{% endif %}>{% if rebuilding %}Rebuilding…{% else %}Save and rebuild now{% endif %}</button>
+        {% if instructions != default_instructions %}<button name="action" value="reset">Reset to default</button>{% endif %}
+      </div>
+    </form>
+    {% if instructions != default_instructions %}
+    <details><summary><small>Default instructions</small></summary><pre>{{ default_instructions }}</pre></details>
+    {% endif %}
     <p><small>Catalog names come from the addon's manifest, which Stremio keeps from install time. Reinstall the addon to see new ones, unless the server updates your Stremio account itself (STREMIO_AUTH_KEY).</small></p>
     {% endif %}
   </main>

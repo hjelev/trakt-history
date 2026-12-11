@@ -6,8 +6,11 @@ Only catalogs are served. The ids are IMDb ids, so Stremio's own Cinemeta
 addon fills in the details and stream addons work as usual.
 """
 import os
+import secrets
+import threading
 
-from flask import Blueprint, abort, jsonify, render_template, request, session
+from flask import (Blueprint, abort, flash, jsonify, redirect, render_template,
+                   request, session, url_for)
 
 import stremio_catalogs
 import trakt_ratings
@@ -17,6 +20,8 @@ bp = Blueprint('stremio', __name__, url_prefix='/stremio')
 
 PAGE = 100
 _cache = {}  # username -> (file mtimes, catalogs)
+_rebuilding = set()  # users whose AI lists are being made now
+_rebuild_lock = threading.Lock()
 
 
 def _user_catalogs(username):
@@ -80,4 +85,43 @@ def install():
         stremio_url='stremio://' + url.split('://', 1)[1],
         catalogs=[c for c in _user_catalogs(username) if c['metas']],
         updated=saved.get('updated'), ai_enabled=stremio_catalogs.ai_enabled(),
+        instructions=stremio_catalogs.instructions(username),
+        default_instructions=stremio_catalogs.DEFAULT_INSTRUCTIONS,
+        instructions_max=stremio_catalogs.INSTRUCTIONS_MAX,
+        rebuilding=username in _rebuilding,
     )
+
+
+def _rebuild(username):
+    try:
+        stremio_catalogs.sync_user(username, force_ai=True)
+    finally:
+        with _rebuild_lock:
+            _rebuilding.discard(username)
+
+
+@bp.route('/ai', methods=['POST'])
+def ai_instructions():
+    """Save the logged-in user's instructions for the AI lists; with
+    action=rebuild, also make the lists again now, in the background."""
+    username = session.get('trakt_user')
+    if not username:
+        abort(401)
+    token = request.form.get('csrf_token') or ''
+    if not secrets.compare_digest(token, session.get('csrf_token') or ''):
+        abort(403)
+    action = request.form.get('action')
+    text = '' if action == 'reset' else request.form.get('instructions', '')
+    stremio_catalogs.save_instructions(username, text)
+    if action == 'rebuild' and stremio_catalogs.ai_enabled():
+        with _rebuild_lock:
+            start = username not in _rebuilding
+            _rebuilding.add(username)
+        if start:
+            threading.Thread(target=_rebuild, args=(username,), daemon=True).start()
+        flash('Saved. The AI lists are being made again: this takes a few minutes.', 'success')
+    elif action == 'reset':
+        flash('Back to the default instructions. The AI lists follow them from the next update.', 'success')
+    else:
+        flash('Saved. The AI lists follow your instructions from the next update.', 'success')
+    return redirect(url_for('stremio.install'))
