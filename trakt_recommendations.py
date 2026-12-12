@@ -41,6 +41,7 @@ def _fetch(kind, access_token):
             'year': row.get('year'),
             'ids': row.get('ids') or {},
             'thumbnail': poster,
+            'trailer': row.get('trailer'),
         })
     return titles
 

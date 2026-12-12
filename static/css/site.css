@@ -291,3 +291,31 @@ a.card-link:focus-visible { outline-offset: 4px; border-radius: 4px }
 @media (prefers-reduced-motion: reduce) {
   .bar { transition: none; view-transition-name: none !important }
 }
+
+/* ── Trailer ────────────────────────────────────────────────────────── */
+/* The play button sits on the poster: the card starts with the poster */
+.card { position: relative }
+.trailer-btn {
+  position: absolute; top: 8px; right: 8px; z-index: 1;
+  display: grid; place-items: center; width: 40px; height: 40px;
+  border: 0; border-radius: 50%; background: rgb(0 0 0 / .62); color: #fff;
+  cursor: pointer; opacity: 0; transition: opacity .15s, background .15s, transform .15s;
+}
+.trailer-btn svg { width: 20px; height: 20px; fill: currentColor; margin-left: 2px }
+.card:hover .trailer-btn, .trailer-btn:focus-visible { opacity: 1 }
+.trailer-btn:hover { background: #e00; transform: scale(1.08) }
+.trailer-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px }
+@media (hover: none) { .trailer-btn { opacity: .9 } }
+
+dialog.trailer {
+  width: min(1100px, 94vw); margin: auto; padding: 0; border: 0; border-radius: 8px;
+  background: #000; color: #f2f2f2; overflow: hidden;
+}
+dialog.trailer::backdrop { background: rgb(0 0 0 / .82) }
+.trailer-head { display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 16px }
+.trailer-head h2 { flex: 1; min-width: 0; font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.trailer-close { width: 34px; height: 34px; border: 0; border-radius: 50%; background: #333; color: #fff; font-size: 16px; cursor: pointer }
+.trailer-close:hover { background: #555 }
+.trailer-frame { aspect-ratio: 16 / 9; display: grid; place-items: center }
+.trailer-frame iframe { width: 100%; height: 100%; border: 0 }
+.trailer-note { color: #b4b4b4 }

@@ -1,6 +1,13 @@
 {# data-photo makes static/js/actor-photo.js show the photo on hover #}
 {% macro photo_attr(name) %}{% set url = actor_photo(name) %}{% if url %} data-photo="{{ url }}"{% endif %}{% endmacro %}
 
+{# Play button over a poster. static/js/trailer.js opens the trailer: the
+   stored one, else it asks /trailer for the IMDb id's. #}
+{% macro trailer_button(name, url, imdb=none, kind='movie') %}
+{% set yt = url|youtube_id %}
+{% if yt or imdb %}<button type="button" class="trailer-btn"{% if yt %} data-youtube="{{ yt }}"{% else %} data-imdb="{{ imdb }}" data-type="{{ kind }}"{% endif %} data-title="{{ name }}" aria-label="Play the {{ name }} trailer" title="Trailer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg></button>{% endif %}
+{% endmacro %}
+
 {# One title: poster, heading, details and who watched it. Used by both views. #}
 {% macro card(it, q, selected_user, all_users, session, eager=false) %}
 {% set is_episode = it.type == 'episode' %}
@@ -19,6 +26,7 @@
     </div>
     <h3 class="card-title">{{ name }}{% if imdb %}<span class="sr-only"> on IMDb</span>{% endif %}</h3>
   </{% if imdb %}a{% else %}div{% endif %}>
+  {{ trailer_button(name, it.trailer, none if is_episode else imdb, 'show' if it.type == 'show' else 'movie') }}
 
   {% if is_episode %}<p class="card-episode">S{{ it.season if it.season is not none else '?' }} E{{ it.number if it.number is not none else '?' }}{% if it.title and it.title != name %} <span>{{ it.title }}</span>{% endif %}</p>{% endif %}
   <p class="card-meta">{% if it.year %}<span>{{ it.year }}</span>{% endif %}{% if it.runtime %}<span>{{ it.runtime|runtime }}</span>{% endif %}</p>
@@ -62,6 +70,7 @@
     </div>
     <h3 class="card-title">{{ name }}{% if t.ids.imdb %}<span class="sr-only"> on IMDb</span>{% endif %}</h3>
   </{% if t.ids.imdb %}a{% else %}div{% endif %}>
+  {{ trailer_button(name, t.trailer, t.ids.imdb, t.type) }}
   <p class="card-meta"><span>{{ 'Series' if t.type == 'show' else 'Movie' }}</span>{% if t.year %}<span>{{ t.year }}</span>{% endif %}</p>
   {% if mark and t.type == 'movie' and t.ids.imdb %}
   <details class="mark-watched" data-imdb="{{ t.ids.imdb }}">

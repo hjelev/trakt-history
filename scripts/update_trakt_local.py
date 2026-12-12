@@ -99,6 +99,27 @@ def refresh_thumbnails(items, history):
     return changed
 
 
+def fill_trailers(items, history):
+    """Give cached items the trailer Trakt has for them now (an episode gets
+    its show's). `history` is raw history items, newest fetch first.
+    Returns how many items changed."""
+    trailers = {}
+    for row in history:
+        kind = row.get('force_type')
+        title = row.get('movie' if kind == 'movie' else 'show') or {}
+        trakt_id = (row.get('ids') or {}).get('trakt')
+        if trakt_id and title.get('trailer'):
+            trailers.setdefault((kind, trakt_id), title['trailer'])
+
+    changed = 0
+    for item in items:
+        url = trailers.get((item.get('type'), (item.get('ids') or {}).get('trakt')))
+        if url and url != item.get('trailer'):
+            item['trailer'] = url
+            changed += 1
+    return changed
+
+
 def main():
     start_time = datetime.now()
 
@@ -324,6 +345,7 @@ def main():
                 'rating': item.get('user_rating'),
                 'genres': m.get('genres'),
                 'cast': item.get('cast', []),
+                'trailer': m.get('trailer'),
             })
             thumb = _image_url(poster_list[0] if poster_list else None)
             if thumb:
@@ -348,6 +370,7 @@ def main():
                 'genres': show.get('genres'),
                 'year': show.get('year'),
                 'cast': item.get('cast', []),
+                'trailer': show.get('trailer'),
             })
             thumb = _image_url(poster_list[0] if poster_list else None)
             if thumb:
@@ -392,6 +415,7 @@ def main():
     # Cached items keep the poster URL they were first saved with. The raw cache
     # is needed too: without a login Trakt returns only the latest 25 items.
     print(f"Refreshed {refresh_thumbnails(simplified, deduped)} poster URLs")
+    print(f"Filled {fill_trailers(simplified, deduped)} trailers")
 
     if not args.no_cast:
         print("\n=== Fetching missing cast from Trakt ===")

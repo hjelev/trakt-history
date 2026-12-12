@@ -7,6 +7,7 @@ import secrets
 import subprocess
 import importlib.util
 import time
+import requests
 from datetime import datetime, timedelta
 from flask import Flask, abort, render_template, jsonify, redirect, url_for, flash, request, session
 from itertools import zip_longest
@@ -180,6 +181,16 @@ def poster_type_size_filter(title):
     title = title or '?'
     longest = max((len(w) for w in title.split()), default=1)
     return round(min(42, 195 / longest, 125 / len(title) ** 0.5), 1)
+
+
+_YOUTUBE_ID = re.compile(r'(?:youtube\.com/(?:watch\?(?:.*&)?v=|embed/|shorts/)|youtu\.be/)([\w-]{11})')
+
+
+@APP.template_filter('youtube_id')
+def youtube_id(url):
+    """The video id of a YouTube link (Trakt's trailers are YouTube), or ''."""
+    match = _YOUTUBE_ID.search(url or '')
+    return match.group(1) if match else ''
 
 
 def latest_by_user(items):
@@ -885,6 +896,36 @@ def watched():
 
     trakt_watched.remember(logged_in_user, imdb_id)
     return jsonify({'success': True})
+
+
+# Trailers looked up on Trakt, by (type, imdb id): {'youtube': id or ''}
+_trailer_cache = {}
+
+
+@APP.route('/trailer')
+def trailer():
+    """The YouTube trailer of a title that was saved without one (the
+    Stremio catalogs keep only an IMDb id), looked up on Trakt."""
+    imdb_id = request.args.get('imdb', '')
+    kind = request.args.get('type', 'movie')
+    if not re.fullmatch(r'tt\d+', imdb_id) or kind not in ('movie', 'show'):
+        return jsonify({'error': 'invalid title'}), 400
+    key = (kind, imdb_id)
+    if key not in _trailer_cache:
+        try:
+            response = requests.get(
+                f'{trakt_oauth.API_BASE}/search/imdb/{imdb_id}',
+                headers=trakt_oauth.build_headers(),
+                params={'type': kind, 'extended': 'full'},
+                timeout=15,
+            )
+            response.raise_for_status()
+        except requests.RequestException:
+            return jsonify({'error': 'Trakt did not answer'}), 502
+        url = next(((row.get(kind) or {}).get('trailer') for row in response.json()
+                    if (row.get(kind) or {}).get('trailer')), None)
+        _trailer_cache[key] = {'youtube': youtube_id(url)}
+    return jsonify(_trailer_cache[key])
 
 
 @APP.route('/api/history')
