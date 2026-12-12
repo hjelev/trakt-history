@@ -7,7 +7,7 @@ import subprocess
 import importlib.util
 import time
 from datetime import datetime, timedelta
-from flask import Flask, render_template, jsonify, redirect, url_for, flash, request, session
+from flask import Flask, abort, render_template, jsonify, redirect, url_for, flash, request, session
 from itertools import zip_longest
 from math import ceil
 from dotenv import load_dotenv
@@ -29,7 +29,26 @@ APP = Flask(__name__, template_folder='templates')
 # FLASK_SECRET a random one is used and logins end when the app restarts.
 APP.secret_key = os.getenv('FLASK_SECRET') or secrets.token_hex(32)
 APP.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+# Over HTTPS (the public site) the login cookie is never sent in clear; a
+# plain-HTTP local setup keeps working without it.
+APP.config['SESSION_COOKIE_SECURE'] = (os.getenv('TRAKT_REDIRECT_URI') or '').startswith('https://')
 APP.register_blueprint(stremio_addon.bp)
+
+
+@APP.after_request
+def _security_headers(response):
+    response.headers.setdefault('X-Content-Type-Options', 'nosniff')
+    response.headers.setdefault('X-Frame-Options', 'DENY')
+    response.headers.setdefault('Content-Security-Policy', "frame-ancestors 'none'")
+    response.headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
+    if APP.config['SESSION_COOKIE_SECURE']:
+        response.headers.setdefault('Strict-Transport-Security', 'max-age=31536000')
+    return response
+
+
+def _valid_csrf(token):
+    expected = session.get('csrf_token')
+    return bool(token and expected and secrets.compare_digest(token, expected))
 
 # NOTE: Background updates are handled by a dedicated systemd service running
 # scheduler.py (trakt-scheduler.service), independent of this web app. The web
@@ -766,8 +785,7 @@ def rate():
     if not logged_in_user:
         return jsonify({'error': 'not logged in'}), 401
 
-    csrf_token = request.headers.get('X-CSRF-Token')
-    if not csrf_token or csrf_token != session.get('csrf_token'):
+    if not _valid_csrf(request.headers.get('X-CSRF-Token')):
         return jsonify({'error': 'invalid csrf token'}), 403
 
     payload = request.get_json(silent=True) or {}
@@ -809,25 +827,32 @@ def api_history():
 @APP.route('/raw')
 def raw():
     """Return the raw cached Trakt response (first item) for debugging."""
+    if not session.get('trakt_user'):
+        return jsonify({'error': 'not logged in'}), 401
     selected_user = request.args.get('user', PRIMARY_USER)
     if selected_user not in ALL_USERS:
         selected_user = PRIMARY_USER
     raw_path = get_user_raw_path(selected_user)
     if not os.path.exists(raw_path):
-        return jsonify({'error': 'raw cache not found', 'path': raw_path}), 404
+        return jsonify({'error': 'raw cache not found'}), 404
     try:
         with open(raw_path, 'r') as f:
             raw = json.load(f)
         # return first item and total count for quick inspection
         return jsonify({'count': len(raw), 'first': raw[0] if raw else None})
-    except Exception as e:
-        return jsonify({'error': str(e)}), 500
+    except (OSError, ValueError):
+        APP.logger.exception('Reading %s failed', raw_path)
+        return jsonify({'error': 'raw cache not readable'}), 500
 
 
-@APP.route('/refresh')
+@APP.route('/refresh', methods=['POST'])
 def refresh():
-    # Get selected user (default to primary user)
-    selected_user = request.args.get('user', PRIMARY_USER)
+    # Starts a Trakt update, which spends the app's API quota: logged-in users only
+    if not session.get('trakt_user'):
+        abort(401)
+    if not _valid_csrf(request.form.get('csrf_token')):
+        abort(403)
+    selected_user = request.form.get('user', PRIMARY_USER)
     if selected_user not in ALL_USERS:
         selected_user = PRIMARY_USER
     
@@ -869,11 +894,13 @@ def refresh():
             flash(f'Refresh completed successfully for {selected_user}', 'success')
         else:
             msg = proc.stderr.strip() or proc.stdout.strip() or f'return code {proc.returncode}'
-            flash(f'Refresh failed: {msg[:1000]}', 'error')
+            APP.logger.error('Refresh for %s failed: %s', selected_user, msg[-2000:])
+            flash('Refresh failed; the details are in the app log.', 'error')
     except subprocess.TimeoutExpired:
         flash('Refresh timed out after 15 minutes. Try running manually: python3 scripts/update_trakt_local.py --user <username>', 'error')
-    except Exception as e:
-        flash(f'Failed to run updater: {e}', 'error')
+    except Exception:
+        APP.logger.exception('Running the updater failed')
+        flash('Failed to run the updater; the details are in the app log.', 'error')
 
     return redirect(url_for('index', user=selected_user))
 

@@ -121,7 +121,7 @@ Visit **http://localhost:5000** in your browser! 🎉
 The app provides multiple ways to update your data:
 
 **Option 1: Web Interface (Fastest)**
-- Visit `http://localhost:5000/refresh` in your browser
+- Log in with Trakt, then use **Refresh data** at the bottom of the page
 - Uses quick update mode (`--no-cast --no-enrichment`)
 - Takes ~30-60 seconds (fast machines) or ~1-2 minutes (Raspberry Pi)
 
@@ -345,8 +345,8 @@ trakt-history/
 |----------|--------|-------------|
 | `/` | GET | Main web interface |
 | `/api/history` | GET | JSON API with filtering/pagination |
-| `/refresh` | GET | Trigger data update from Trakt |
-| `/raw` | GET | View raw cached data (debugging) |
+| `/refresh` | POST | Trigger data update from Trakt (logged-in users, with the CSRF token) |
+| `/raw` | GET | View raw cached data (debugging; logged-in users) |
 
 **Query Parameters for `/api/history`:**
 - `page` - Page number (default: 1)

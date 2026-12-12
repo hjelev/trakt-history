@@ -115,7 +115,9 @@ h1.bar-name {
 
 .found { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 32px; margin-bottom: 16px; color: var(--ink-2) }
 .chip { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding-inline: 12px; border-radius: 8px; background: var(--ink); color: var(--ground); font-size: 14px; font-weight: 550 }
-.clear, .empty a, .foot-links a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--ink-2); text-underline-offset: 3px }
+.clear, .empty a, .foot-links a, button.link { color: var(--ink); text-decoration: underline; text-decoration-color: var(--ink-2); text-underline-offset: 3px }
+form.inline { display: inline }
+button.link { background: none; border: 0; padding: 0; font: inherit; cursor: pointer }
 .clear { font-size: 14px }
 
 .empty { padding-block: 9vh; max-width: 44ch }
