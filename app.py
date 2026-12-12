@@ -316,6 +316,26 @@ def recommended_titles(username):
     return mixed[:RECOMMENDATIONS]
 
 
+def catalog_rows(username, media='both', search=None):
+    """The Stremio catalogs made for a user (AI lists first, then "Because you
+    watched"), as [{'name', 'type', 'titles'}] with titles shaped like Trakt's
+    recommendations so the rec_card macro shows them."""
+    saved = stremio_catalogs.load(username)
+    wanted = {'movies': 'movie', 'series': 'series'}.get(media)
+    needle = (search or '').lower()
+    rows = []
+    for cat in (saved.get('ai') or []) + (saved.get('related') or []):
+        if wanted and cat.get('type') != wanted:
+            continue
+        titles = [{'title': m.get('name'), 'year': m.get('releaseInfo'), 'thumbnail': m.get('poster'),
+                   'type': 'show' if m.get('type') == 'series' else 'movie', 'ids': {'imdb': m.get('id')}}
+                  for m in cat.get('metas') or []
+                  if not needle or needle in (m.get('name') or '').lower()]
+        if titles:
+            rows.append({'name': cat.get('name') or 'Untitled', 'type': cat.get('type'), 'titles': titles})
+    return rows
+
+
 GENRE_POSTERS = 3
 
 
@@ -430,10 +450,11 @@ def index(params=None):
     if rated_only not in ('yes', 'no', ''):
         rated_only = ''
     
-    # optional view mode: 'gallery' (default), 'calendar', 'actors' or 'genres'
+    # optional view mode: 'gallery' (default), 'calendar', 'actors', 'genres'
+    # or 'recommendations'
     view_mode = args.get('view', 'gallery') or 'gallery'
     view_mode = view_mode.strip().lower()
-    if view_mode not in ('gallery', 'calendar', 'actors', 'genres'):
+    if view_mode not in ('gallery', 'calendar', 'actors', 'genres', 'recommendations'):
         view_mode = 'gallery'
     if view_mode == 'actors':
         actor = None  # the view lists every actor
@@ -622,6 +643,18 @@ def index(params=None):
         page = total_pages = 1
         items = []
 
+    # Recommendations view: the Stremio catalogs made for one person, the
+    # logged-in one when the page shows everyone
+    catalogs, catalogs_user, catalogs_updated = None, None, None
+    if view_mode == 'recommendations':
+        catalogs_user = selected_user if selected_user != ALL_USERS_KEY else (
+            session.get('trakt_user') if session.get('trakt_user') in ALL_USERS else PRIMARY_USER)
+        catalogs = catalog_rows(catalogs_user, media, search)
+        catalogs_updated = _format_generated_at(stremio_catalogs.load(catalogs_user).get('updated'))
+        total = len(catalogs)
+        page = total_pages = 1
+        items = []
+
     paged = {
         'generated_at': _format_generated_at(data.get('generated_at')),
         'generation_time': data.get('generation_time'),
@@ -641,6 +674,9 @@ def index(params=None):
         'calendar_items': calendar_items,
         'actor_groups': actor_groups,
         'genre_groups': genre_groups,
+        'catalogs': catalogs,
+        'catalogs_user': catalogs_user,
+        'catalogs_updated': catalogs_updated,
     }
 
     # Keep a hand-typed or bookmarked page size selectable

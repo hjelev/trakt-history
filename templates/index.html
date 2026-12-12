@@ -49,7 +49,7 @@
     <div class="toolbar-in">
       <a class="home" href="{{ url_for('index') }}" aria-label="Home" title="Home"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l7-6 7 6v8h-5v-5H8v5H3z"/></svg></a>
       <div class="seg" role="group" aria-label="View">
-        {% for key, label in [('gallery', 'Gallery'), ('calendar', 'Calendar'), ('actors', 'Actors'), ('genres', 'Genres')] %}
+        {% for key, label in [('gallery', 'Gallery'), ('calendar', 'Calendar'), ('actors', 'Actors'), ('genres', 'Genres'), ('recommendations', 'Recommendations')] %}
         <a href="{{ clean_url('index', **dict(q, view=key, actor='' if key == 'actors' else q.actor, genre='' if key == 'genres' else q.genre)) }}"{% if view_mode == key %} aria-current="true"{% endif %}>{{ label }}</a>
         {% endfor %}
       </div>
@@ -67,6 +67,7 @@
         {% if data.filter_genre %}<input type="hidden" name="genre" value="{{ data.filter_genre }}">{% endif %}
         {% if data.filter_actor %}<input type="hidden" name="actor" value="{{ data.filter_actor }}">{% endif %}
 
+        {% if view_mode != 'recommendations' %}
         <select name="period" aria-label="Watched" onchange="this.form.submit()">
           {% for key, label in [('all', 'Any time'), ('week', 'This week'), ('month', 'This month'), ('year', 'This year')] %}
           <option value="{{ key }}"{% if data.filter_period == key %} selected{% endif %}>{{ label }}</option>
@@ -82,14 +83,15 @@
           <option value="">Rated or not</option>
           <option value="yes"{% if data.filter_rated == 'yes' %} selected{% endif %}>Rated only</option>
         </select>
-        {% if view_mode in ('actors', 'genres') %}<input type="hidden" name="per_page" value="{{ data.per_page }}">{% else %}
+        {% endif %}
+        {% if view_mode in ('actors', 'genres', 'recommendations') %}<input type="hidden" name="per_page" value="{{ data.per_page }}">{% else %}
         <select name="per_page" aria-label="Per page" onchange="this.form.submit()">
           {% for opt in per_page_options %}
           <option value="{{ opt }}"{% if data.per_page == opt %} selected{% endif %}>{{ opt }} per page</option>
           {% endfor %}
         </select>
         {% endif %}
-        <input type="search" name="search" placeholder="{{ 'Search actors' if view_mode == 'actors' else 'Search genres' if view_mode == 'genres' else 'Search titles, actors, years' }}" value="{{ data.filter_search or '' }}" aria-label="Search">
+        <input type="search" name="search" placeholder="{{ 'Search actors' if view_mode == 'actors' else 'Search genres' if view_mode == 'genres' else 'Search recommendations' if view_mode == 'recommendations' else 'Search titles, actors, years' }}" value="{{ data.filter_search or '' }}" aria-label="Search">
       </form>
 
       {% if session.trakt_user %}
@@ -127,7 +129,7 @@
     {% endif %}
 
     <div class="found">
-      <p>{% if view_mode == 'actors' %}{{ data.count }} {{ 'actor' if data.count == 1 else 'actors' }}{% elif view_mode == 'genres' %}{{ data.count }} {{ 'genre' if data.count == 1 else 'genres' }}{% elif view_mode == 'calendar' %}{{ data.count }} {{ 'day' if data.count == 1 else 'days' }}{% else %}{{ data.count }} {{ 'title' if data.count == 1 else 'titles' }}{% endif %}</p>
+      <p>{% if view_mode == 'actors' %}{{ data.count }} {{ 'actor' if data.count == 1 else 'actors' }}{% elif view_mode == 'genres' %}{{ data.count }} {{ 'genre' if data.count == 1 else 'genres' }}{% elif view_mode == 'recommendations' %}{{ data.count }} {{ 'list' if data.count == 1 else 'lists' }} for {{ data.catalogs_user }}{% if data.catalogs_updated %}, made {{ data.catalogs_updated }}{% endif %}{% elif view_mode == 'calendar' %}{{ data.count }} {{ 'day' if data.count == 1 else 'days' }}{% else %}{{ data.count }} {{ 'title' if data.count == 1 else 'titles' }}{% endif %}</p>
       {% for key, value in [('search', data.filter_search), ('genre', data.filter_genre), ('actor', data.filter_actor)] if value %}
       <a class="chip" href="{{ clean_url('index', **dict(q, **{key: ''})) }}" aria-label="Remove {{ key }} filter {{ value }}">{{ value|replace('-', ' ') if key == 'genre' else value }} <span aria-hidden="true">×</span></a>
       {% endfor %}
@@ -136,8 +138,9 @@
 
     {% if not data.count %}
     <div class="empty">
-      <h2>{% if filtered %}Nothing matches these filters{% elif view_mode == 'actors' %}No actors here yet{% elif view_mode == 'genres' %}No genres here yet{% else %}No watches here yet{% endif %}</h2>
-      {% if filtered %}<p>Try a wider period or <a href="{{ clean_url('index', user=selected_user, view=view_mode) }}">clear the filters</a>.</p>
+      <h2>{% if filtered %}Nothing matches these filters{% elif view_mode == 'actors' %}No actors here yet{% elif view_mode == 'genres' %}No genres here yet{% elif view_mode == 'recommendations' %}No recommendations for {{ data.catalogs_user }} yet{% else %}No watches here yet{% endif %}</h2>
+      {% if view_mode == 'recommendations' and not filtered %}<p>They are made for people who have logged in with Trakt, and come with the next update.</p>
+      {% elif filtered %}<p>Try a wider period or <a href="{{ clean_url('index', user=selected_user, view=view_mode) }}">clear the filters</a>.</p>
       {% elif session.trakt_user %}<p><form class="inline" method="post" action="{{ url_for('refresh') }}"><input type="hidden" name="csrf_token" value="{{ session.csrf_token }}"><input type="hidden" name="user" value="{{ selected_user if selected_user in all_users else primary_user }}"><button type="submit" class="link">Refresh data</button></form> to load this history from Trakt.</p>{% else %}<p>The history loads from Trakt with the next update.</p>{% endif %}
     </div>
 
@@ -164,6 +167,16 @@
       </section>
       {% endfor %}
     </div>
+
+    {% elif view_mode == 'recommendations' %}
+    {% for cat in data.catalogs %}
+    <section class="recs" style="--c:var(--bar-{{ all_users.index(data.catalogs_user) % 6 if data.catalogs_user in all_users else 0 }})" aria-labelledby="cat-{{ loop.index }}">
+      <h2 id="cat-{{ loop.index }}">{{ cat.name }} <span>{{ cat.titles|length }} {{ 'series' if cat.type == 'series' else 'movie' if cat.titles|length == 1 else 'movies' }}</span></h2>
+      <ul class="recs-row" tabindex="0" aria-labelledby="cat-{{ loop.index }}">
+        {% for t in cat.titles %}<li>{{ rec_card(t) }}</li>{% endfor %}
+      </ul>
+    </section>
+    {% endfor %}
 
     {% elif view_mode == 'genres' %}
     <ul class="genres">
