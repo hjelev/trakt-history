@@ -651,6 +651,14 @@ def index(params=None):
             session.get('trakt_user') if session.get('trakt_user') in ALL_USERS else PRIMARY_USER)
         catalogs = catalog_rows(catalogs_user, media, search)
         catalogs_updated = _format_generated_at(stremio_catalogs.load(catalogs_user).get('updated'))
+        # Trakt's own recommendations lead the page
+        wanted = {'movies': 'movie', 'series': 'show'}.get(media)
+        trakt_titles = [t for t in recommended_titles(catalogs_user)
+                        if (not wanted or t.get('type') == wanted)
+                        and (not search or search.lower() in (t.get('title') or '').lower())]
+        if trakt_titles:
+            catalogs.insert(0, {'name': f'Recommended for {catalogs_user}', 'by': 'by Trakt',
+                                'type': media, 'titles': trakt_titles})
         total = len(catalogs)
         page = total_pages = 1
         items = []
@@ -736,16 +744,7 @@ def index(params=None):
     stats['avg_rating'] = round(sum(ratings) / len(ratings), 1) if ratings else None
     stats['rated_count'] = len(ratings)
 
-    # Recommendations: only the primary user's, at the top of the home page and
-    # of their own page
-    filtered = bool(paged['filter_genre'] or paged['filter_actor'] or search or release_year
-                    or rated_only or media != 'both' or period != 'all')
-    recommended = []
-    if (selected_user in (ALL_USERS_KEY, PRIMARY_USER) and view_mode == 'gallery'
-            and page == 1 and not filtered):
-        recommended = recommended_titles(PRIMARY_USER)
-
-    return render_template('index.html', recommended=recommended, data=paged, per_page_options=per_page_options, available_years=available_years, stats=stats,
+    return render_template('index.html', data=paged, per_page_options=per_page_options, available_years=available_years, stats=stats,
                            all_users=ALL_USERS, selected_user=selected_user, primary_user=PRIMARY_USER, view_mode=view_mode,
                            login_enabled=trakt_oauth.is_configured(),
                            latest=latest_by_user(all_items) if selected_user == ALL_USERS_KEY else {})

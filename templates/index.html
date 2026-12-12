@@ -119,15 +119,6 @@
     </header>
     {% endif %}
 
-    {% if recommended %}
-    <section class="recs" style="--c:var(--bar-0)" aria-labelledby="recs-title">
-      <h2 id="recs-title">Recommended for {{ primary_user }} <span>by Trakt</span></h2>
-      <ul class="recs-row" tabindex="0" aria-labelledby="recs-title">
-        {% for t in recommended %}<li>{{ rec_card(t) }}</li>{% endfor %}
-      </ul>
-    </section>
-    {% endif %}
-
     <div class="found">
       <p>{% if view_mode == 'actors' %}{{ data.count }} {{ 'actor' if data.count == 1 else 'actors' }}{% elif view_mode == 'genres' %}{{ data.count }} {{ 'genre' if data.count == 1 else 'genres' }}{% elif view_mode == 'recommendations' %}{{ data.count }} {{ 'list' if data.count == 1 else 'lists' }} for {{ data.catalogs_user }}{% if data.catalogs_updated %}, made {{ data.catalogs_updated }}{% endif %}{% elif view_mode == 'calendar' %}{{ data.count }} {{ 'day' if data.count == 1 else 'days' }}{% else %}{{ data.count }} {{ 'title' if data.count == 1 else 'titles' }}{% endif %}</p>
       {% for key, value in [('search', data.filter_search), ('genre', data.filter_genre), ('actor', data.filter_actor)] if value %}
@@ -171,7 +162,7 @@
     {% elif view_mode == 'recommendations' %}
     {% for cat in data.catalogs %}
     <section class="recs" style="--c:var(--bar-{{ all_users.index(data.catalogs_user) % 6 if data.catalogs_user in all_users else 0 }})" aria-labelledby="cat-{{ loop.index }}">
-      <h2 id="cat-{{ loop.index }}">{{ cat.name }} <span>{{ cat.titles|length }} {{ 'series' if cat.type == 'series' else 'movie' if cat.titles|length == 1 else 'movies' }}</span></h2>
+      <h2 id="cat-{{ loop.index }}">{{ cat.name }} <span>{% if cat.by %}{{ cat.by }}{% else %}{{ cat.titles|length }} {{ 'series' if cat.type == 'series' else 'movie' if cat.titles|length == 1 else 'movies' }}{% endif %}</span></h2>
       <ul class="recs-row" tabindex="0" aria-labelledby="cat-{{ loop.index }}">
         {% for t in cat.titles %}<li>{{ rec_card(t) }}</li>{% endfor %}
       </ul>
