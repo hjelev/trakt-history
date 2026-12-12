@@ -57,7 +57,7 @@
       <textarea name="instructions" maxlength="{{ instructions_max }}" aria-label="Instructions for the AI lists">{{ instructions }}</textarea>
       <div class="actions">
         <button class="primary" name="action" value="save">Save</button>
-        <button name="action" value="rebuild" {% if not ai_enabled or rebuilding %}disabled{% endif %}>{% if rebuilding %}Rebuilding…{% else %}Save and rebuild now{% endif %}</button>
+        <button name="action" value="rebuild" {% if not ai_enabled or rebuild_elapsed is not none %}disabled{% endif %}{% if rebuild_elapsed is not none %} data-elapsed="{{ rebuild_elapsed }}" data-status="{{ url_for('stremio.rebuild_status') }}"{% endif %}>{% if rebuild_elapsed is not none %}Rebuilding…{% else %}Save and rebuild now{% endif %}</button>
         {% if instructions != default_instructions %}<button name="action" value="reset">Reset to default</button>{% endif %}
       </div>
     </form>
@@ -67,5 +67,26 @@
     <p><small>Catalog names come from the addon's manifest, which Stremio keeps from install time. Reinstall the addon to see new ones, unless the server updates your Stremio account itself (STREMIO_AUTH_KEY).</small></p>
     {% endif %}
   </main>
+  <script>
+    // While a rebuild runs, check on it and reload the page when it is done,
+    // so the new catalogs and the outcome show without a manual refresh.
+    (function () {
+      var button = document.querySelector('button[data-elapsed]');
+      if (!button) return;
+      var started = Date.now() - button.dataset.elapsed * 1000;
+      function check() {
+        fetch(button.dataset.status, {credentials: 'same-origin', cache: 'no-store'})
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (data) {
+            if (data && !data.rebuilding) { location.reload(); return; }
+            var seconds = Math.round((Date.now() - started) / 1000);
+            button.textContent = 'Rebuilding… ' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+            setTimeout(check, 5000);
+          })
+          .catch(function () { setTimeout(check, 10000); });
+      }
+      setTimeout(check, 3000);
+    })();
+  </script>
 </body>
 </html>

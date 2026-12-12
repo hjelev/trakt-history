@@ -8,6 +8,7 @@ addon fills in the details and stream addons work as usual.
 import os
 import secrets
 import threading
+import time
 
 from flask import (Blueprint, abort, flash, jsonify, redirect, render_template,
                    request, session, url_for)
@@ -20,7 +21,8 @@ bp = Blueprint('stremio', __name__, url_prefix='/stremio')
 
 PAGE = 100
 _cache = {}  # username -> (file mtimes, catalogs)
-_rebuilding = set()  # users whose AI lists are being made now
+_rebuilding = {}  # username -> when the rebuild of their AI lists started
+_rebuilt = {}  # username -> (flash message, category) of their last rebuild, until shown
 _rebuild_lock = threading.Lock()
 
 
@@ -78,6 +80,10 @@ def install():
     username = session.get('trakt_user')
     if not username:
         return render_template('stremio.html', username=None)
+    with _rebuild_lock:
+        done = _rebuilt.pop(username, None)
+    if done:
+        flash(*done)
     url = stremio_catalogs.manifest_url(username, request.host_url)
     saved = stremio_catalogs.load(username)
     return render_template(
@@ -88,16 +94,48 @@ def install():
         instructions=stremio_catalogs.instructions(username),
         default_instructions=stremio_catalogs.DEFAULT_INSTRUCTIONS,
         instructions_max=stremio_catalogs.INSTRUCTIONS_MAX,
-        rebuilding=username in _rebuilding,
+        rebuild_elapsed=int(time.time() - _rebuilding[username]) if username in _rebuilding else None,
     )
+
+
+def _rebuild_message(result):
+    if not result:
+        return 'The rebuild stopped: log in with Trakt again.', 'error'
+    if result.get('ai') is False:
+        text, category = 'Rebuilt, but the AI lists failed: they keep their last picks.', 'error'
+    else:
+        text, category = 'Rebuilt: the AI lists are new.', 'success'
+    stremio = result.get('stremio')
+    if stremio in ('updated', 'installed'):
+        text += f' The addon in your Stremio account is {stremio}.'
+    elif stremio == 'unchanged':
+        text += ' The catalogs kept their names, so Stremio needed no update.'
+    elif stremio == 'failed':
+        text += ' Updating the addon in Stremio failed: reinstall it to see new catalogs.'
+        category = 'error'
+    return text, category
 
 
 def _rebuild(username):
     try:
-        stremio_catalogs.sync_user(username, force_ai=True)
-    finally:
-        with _rebuild_lock:
-            _rebuilding.discard(username)
+        done = _rebuild_message(stremio_catalogs.sync_user(username, force_ai=True))
+    except Exception as e:
+        print(f'Warning: rebuild for {username} failed: {e}')
+        done = ('The rebuild failed. The lists keep what they had.', 'error')
+    with _rebuild_lock:
+        _rebuilding.pop(username, None)
+        _rebuilt[username] = done
+
+
+@bp.route('/rebuild-status')
+def rebuild_status():
+    """Whether the logged-in user's rebuild is still running, for the page to poll."""
+    username = session.get('trakt_user')
+    if not username:
+        abort(401)
+    response = jsonify({'rebuilding': username in _rebuilding})
+    response.headers['Cache-Control'] = 'no-store'
+    return response
 
 
 @bp.route('/ai', methods=['POST'])
@@ -116,7 +154,7 @@ def ai_instructions():
     if action == 'rebuild' and stremio_catalogs.ai_enabled():
         with _rebuild_lock:
             start = username not in _rebuilding
-            _rebuilding.add(username)
+            _rebuilding.setdefault(username, time.time())
         if start:
             threading.Thread(target=_rebuild, args=(username,), daemon=True).start()
         flash('Saved. The AI lists are being made again: this takes a few minutes.', 'success')

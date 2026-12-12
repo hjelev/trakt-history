@@ -435,7 +435,9 @@ def ai_enabled():
 
 
 def sync_user(username, force_ai=False):
-    """Refresh what is due. On failure a part keeps its last catalogs."""
+    """Refresh what is due. On failure a part keeps its last catalogs.
+    Returns False when the user has to log in again, otherwise what happened:
+    {'ai': True/False, or None when not tried, 'stremio': push_to_stremio's}."""
     token = trakt_oauth.get_valid_access_token(username)
     if not token:
         print(f'Stremio catalogs: {username} has to log in on the site first')
@@ -451,7 +453,9 @@ def sync_user(username, force_ai=False):
         if found:
             saved.update(related=found, related_at=now, related_seeds=seeds)
 
+    result = {'ai': None}
     if ai_enabled() and (force_ai or now - saved.get('ai_at', 0) > AI_MAX_AGE):
+        result['ai'] = False
         try:
             found = ai_picks(username, seen)
         except Exception as e:  # any API, parsing or import problem: keep the old picks
@@ -459,14 +463,15 @@ def sync_user(username, force_ai=False):
         else:
             if found:
                 saved.update(ai=found, ai_at=now)
+                result['ai'] = True
 
     saved['updated'] = datetime.now(timezone.utc).isoformat(timespec='seconds')
     trakt_ratings.write_json(data_path(username), saved)
-    push_to_stremio(username, saved)
+    result['stremio'] = push_to_stremio(username, saved)
     trakt_ratings.write_json(data_path(username), saved)
     print(f"Stremio catalogs for {username}: {len(saved.get('related') or [])} related, "
           f"{len(saved.get('ai') or [])} AI")
-    return True
+    return result
 
 
 def manifest_url(username, fallback_origin='http://localhost:5000'):
@@ -509,15 +514,16 @@ def push_to_stremio(username, saved):
     """Put the addon's current manifest into the user's Stremio account, as a
     reinstall would, when its catalogs changed since the last push. Stremio
     keeps a copy of the manifest, so new catalogs and names don't show
-    otherwise. Only for PRIMARY_USER, with STREMIO_AUTH_KEY set."""
+    otherwise. Only for PRIMARY_USER, with STREMIO_AUTH_KEY set.
+    Returns 'updated', 'installed', 'unchanged', 'failed', or None when off."""
     auth_key = os.getenv('STREMIO_AUTH_KEY')
     if not auth_key or username != os.getenv('PRIMARY_USER'):
-        return
+        return None
     url = manifest_url(username)
     fresh = manifest(username, catalogs(username))
     signature = [[c['id'], c['name']] for c in fresh['catalogs']]
     if saved.get('pushed_catalogs') == signature:
-        return
+        return 'unchanged'
     try:
         addons = _stremio('addonCollectionGet', auth_key, update=True)['addons']
         ours = next((a for a in addons if a.get('transportUrl') == url
@@ -530,9 +536,11 @@ def push_to_stremio(username, saved):
         _stremio('addonCollectionSet', auth_key, addons=addons)
     except (requests.RequestException, ValueError, RuntimeError, KeyError) as e:
         print(f'Warning: Stremio addon update for {username} failed: {e}')
-        return
+        return 'failed'
     saved['pushed_catalogs'] = signature
-    print(f"Stremio: {'updated' if ours else 'installed'} the addon with {len(signature)} catalogs")
+    status = 'updated' if ours else 'installed'
+    print(f"Stremio: {status} the addon with {len(signature)} catalogs")
+    return status
 
 
 def catalogs(username):
