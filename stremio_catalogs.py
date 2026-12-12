@@ -27,7 +27,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
@@ -42,6 +44,12 @@ KEYS_PATH = os.path.join(DATA_DIR, 'stremio_keys.json')
 
 CINEMETA = 'https://v3-cinemeta.strem.io'
 STREMIO_API = 'https://api.strem.io/api'
+NUVIO_API = 'https://api.nuvio.tv'
+# Nuvio's public anon key, the one its website sends with every request; the
+# account's own login decides what can be read and changed
+NUVIO_ANON_KEY = os.getenv('NUVIO_ANON_KEY') or (
+    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsIml'
+    'zcyI6InN1cGFiYXNlIiwiaWF0IjoxNzgxNTIxMzQ2LCJleHAiOjE5MzkyMDEzNDZ9.tmQaj682pwzehpqlgCDMnySOqiUvpgRbrE43T4VJpDI')
 POSTER = 'https://images.metahub.space/poster/medium/{}/img'
 
 SEED_MOVIES = 3          # "Because you watched" rows for movies...
@@ -51,6 +59,8 @@ RELATED_MAX_AGE = 12 * 3600
 AI_MAX_AGE = 24 * 3600
 AI_PICKS = 50
 AI_MODEL = os.getenv('AI_MODEL', 'claude-opus-5-5')
+# Cinemeta lookups of the AI picks run this many at a time
+CINEMETA_WORKERS = 8
 # Pause between Trakt calls: the Pi shares the app's rate limit with the updater
 TRAKT_PAUSE = 1.0
 
@@ -371,9 +381,19 @@ def _ask_claude(username):
     return _ask_claude_api(username)
 
 
+_local = threading.local()
+
+
+def _cinemeta_session():
+    """One session per thread, so each lookup thread reuses its connection."""
+    if not hasattr(_local, 'session'):
+        _local.session = requests.Session()
+    return _local.session
+
+
 def _cinemeta_find(kind, title, year):
     """IMDb id of a title by name and year, from Stremio's own catalog."""
-    response = requests.get(
+    response = _cinemeta_session().get(
         f'{CINEMETA}/catalog/{kind}/top/search={requests.utils.quote(title)}.json',
         timeout=20,
     )
@@ -390,19 +410,27 @@ def _slug(text):
     return '-'.join(words)[:24] or 'theme'
 
 
+def _lookup(kind, pick):
+    try:
+        return _cinemeta_find(kind, pick['title'], pick['year'])
+    except (requests.RequestException, ValueError) as e:
+        print(f'Warning: Cinemeta lookup of {pick["title"]} failed: {e}')
+        return None, None
+
+
 def ai_picks(username, seen):
+    lists = [lst for lst in _ask_claude(username)[:AI_MAX_LISTS]
+             if lst['type'] in ('movie', 'series')]
+    # Every pick of every list at once: one by one this took minutes on the Pi
+    jobs = [(lst['type'], pick) for lst in lists for pick in lst['picks']]
+    with ThreadPoolExecutor(CINEMETA_WORKERS) as pool:
+        found = iter(list(pool.map(lambda job: _lookup(*job), jobs)))
     catalogs = []
-    for lst in _ask_claude(username)[:AI_MAX_LISTS]:
+    for lst in lists:
         kind = lst['type']
-        if kind not in ('movie', 'series'):
-            continue
         metas, ids = [], set()
         for pick in lst['picks']:
-            try:
-                imdb, name = _cinemeta_find(kind, pick['title'], pick['year'])
-            except (requests.RequestException, ValueError) as e:
-                print(f'Warning: Cinemeta lookup of {pick["title"]} failed: {e}')
-                continue
+            imdb, name = next(found)
             if imdb and imdb.startswith('tt') and imdb not in seen and imdb not in ids:
                 ids.add(imdb)
                 metas.append(_meta(kind, imdb, name, pick['year']))
@@ -437,7 +465,8 @@ def ai_enabled():
 def sync_user(username, force_ai=False):
     """Refresh what is due. On failure a part keeps its last catalogs.
     Returns False when the user has to log in again, otherwise what happened:
-    {'ai': True/False, or None when not tried, 'stremio': push_to_stremio's}."""
+    {'ai': True/False, or None when not tried, 'stremio': push_to_stremio's,
+    'nuvio': push_to_nuvio's}."""
     token = trakt_oauth.get_valid_access_token(username)
     if not token:
         print(f'Stremio catalogs: {username} has to log in on the site first')
@@ -468,6 +497,7 @@ def sync_user(username, force_ai=False):
     saved['updated'] = datetime.now(timezone.utc).isoformat(timespec='seconds')
     trakt_ratings.write_json(data_path(username), saved)
     result['stremio'] = push_to_stremio(username, saved)
+    result['nuvio'] = push_to_nuvio(username, saved)
     trakt_ratings.write_json(data_path(username), saved)
     print(f"Stremio catalogs for {username}: {len(saved.get('related') or [])} related, "
           f"{len(saved.get('ai') or [])} AI")
@@ -540,6 +570,57 @@ def push_to_stremio(username, saved):
     saved['pushed_catalogs'] = signature
     status = 'updated' if ours else 'installed'
     print(f"Stremio: {status} the addon with {len(signature)} catalogs")
+    return status
+
+
+def _nuvio(method, path, token=None, **kwargs):
+    response = requests.request(method, f'{NUVIO_API}{path}', timeout=30, headers={
+        'apikey': NUVIO_ANON_KEY, 'Authorization': f'Bearer {token or NUVIO_ANON_KEY}',
+        'Prefer': 'return=representation'}, **kwargs)
+    response.raise_for_status()
+    return response.json() if response.content else None
+
+
+def push_to_nuvio(username, saved):
+    """Keep the addon installed and current in the user's Nuvio account, on
+    every profile that has addons of its own. Nuvio keeps only the addon's URL
+    and name; touching the row makes its apps load the manifest again. Only
+    for PRIMARY_USER, with NUVIO_EMAIL and NUVIO_PASSWORD set.
+    Returns 'updated', 'installed', 'unchanged', 'failed', or None when off."""
+    email, password = os.getenv('NUVIO_EMAIL'), os.getenv('NUVIO_PASSWORD')
+    if not email or not password or username != os.getenv('PRIMARY_USER'):
+        return None
+    url = manifest_url(username)
+    fresh = manifest(username, catalogs(username))
+    signature = [[c['id'], c['name']] for c in fresh['catalogs']]
+    if saved.get('nuvio_pushed') == signature:
+        return 'unchanged'
+    now = datetime.now(timezone.utc).isoformat()
+    status = 'updated'
+    try:
+        login = _nuvio('POST', '/auth/v1/token?grant_type=password',
+                       json={'email': email, 'password': password})
+        token, user = login['access_token'], login['user']['id']
+        rows = _nuvio('GET', f'/rest/v1/addons?select=id,url,profile_id,sort_order'
+                             f'&user_id=eq.{user}', token)
+        profiles = sorted({r['profile_id'] for r in rows}) or [1]
+        for profile in profiles:
+            mine = [r for r in rows if r['profile_id'] == profile]
+            ours = next((r for r in mine if r['url'] == url), None)
+            if ours:
+                _nuvio('PATCH', f"/rest/v1/addons?id=eq.{ours['id']}", token,
+                       json={'name': fresh['name'], 'updated_at': now})
+            else:
+                status = 'installed'
+                _nuvio('POST', '/rest/v1/addons', token, json=[{
+                    'user_id': user, 'profile_id': profile, 'url': url,
+                    'name': fresh['name'], 'enabled': True,
+                    'sort_order': max((r['sort_order'] or 0 for r in mine), default=0) + 1}])
+    except (requests.RequestException, ValueError, KeyError, TypeError) as e:
+        print(f'Warning: Nuvio addon update for {username} failed: {e}')
+        return 'failed'
+    saved['nuvio_pushed'] = signature
+    print(f'Nuvio: {status} the addon on {len(profiles)} profile(s)')
     return status
 
 

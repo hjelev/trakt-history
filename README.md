@@ -188,7 +188,9 @@ Stremio keeps catalog names from install time, so new catalogs and names only
 show after a reinstall. With `STREMIO_AUTH_KEY` (the authKey of a Stremio login)
 in `.env`, each rebuild that changes them updates the primary user's installed
 addon in their Stremio account instead, and the apps pick it up on their next
-sync. Catalog contents update without either.
+sync. With `NUVIO_EMAIL` and `NUVIO_PASSWORD`, it does the same in the primary
+user's Nuvio account, installing the addon there if it is missing. Catalog
+contents update without either.
 
 ## 🖥️ Running as a Service (Linux)
 

@@ -113,6 +113,12 @@ def _rebuild_message(result):
     elif stremio == 'failed':
         text += ' Updating the addon in Stremio failed: reinstall it to see new catalogs.'
         category = 'error'
+    nuvio = result.get('nuvio')
+    if nuvio in ('updated', 'installed'):
+        text += f' In Nuvio it is {nuvio}.'
+    elif nuvio == 'failed':
+        text += ' Updating the addon in Nuvio failed.'
+        category = 'error'
     return text, category
 
 
