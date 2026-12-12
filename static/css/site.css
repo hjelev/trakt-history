@@ -139,6 +139,16 @@ button.link { background: none; border: 0; padding: 0; font: inherit; cursor: po
 }
 .poster-bars { position: absolute; inset: auto 0 0; display: flex; height: 8px }
 .poster-bars i { flex: 1; background: var(--c) }
+.imdb-rating {
+  position: absolute; left: 8px; bottom: 14px; z-index: 1;
+  display: none; align-items: center; gap: 5px; padding: 3px 7px; border-radius: 4px;
+  background: rgb(0 0 0 / .72); color: #fff; font-size: 13px; font-weight: 700; line-height: 1.2;
+  opacity: 0; transition: opacity .15s; pointer-events: none;
+}
+.imdb-rating::before { content: "IMDb"; padding: 1px 4px; border-radius: 3px; background: #f5c518; color: #000; font-size: 10px; font-weight: 800 }
+.imdb-rating:not(:empty) { display: flex }
+.card:hover .imdb-rating, .card:focus-within .imdb-rating { opacity: 1 }
+.day .imdb-rating { left: 4px; bottom: 9px; padding: 2px 5px; font-size: 11px }
 a.card-link:hover .card-title { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px }
 a.card-link:focus-visible { outline-offset: 4px; border-radius: 4px }
 

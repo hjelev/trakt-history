@@ -928,6 +928,34 @@ def trailer():
     return jsonify(_trailer_cache[key])
 
 
+# IMDb ratings from Cinemeta, by (type, imdb id): {'rating': '7.4' or ''}
+_imdb_rating_cache = {}
+
+
+@APP.route('/imdb-rating')
+def imdb_rating():
+    """A title's IMDb rating, looked up on Cinemeta (Stremio's metadata,
+    which carries IMDb's ratings) when a poster is first hovered."""
+    imdb_id = request.args.get('imdb', '')
+    kind = request.args.get('type', 'movie')
+    if not re.fullmatch(r'tt\d+', imdb_id) or kind not in ('movie', 'show'):
+        return jsonify({'error': 'invalid title'}), 400
+    key = (kind, imdb_id)
+    if key not in _imdb_rating_cache:
+        try:
+            response = requests.get(
+                f"https://v3-cinemeta.strem.io/meta/{'series' if kind == 'show' else 'movie'}/{imdb_id}.json",
+                timeout=10,
+            )
+            response.raise_for_status()
+            meta = response.json().get('meta') or {}
+        except (requests.RequestException, ValueError):
+            return jsonify({'error': 'Cinemeta did not answer'}), 502
+        rating = str(meta.get('imdbRating') or '').strip()
+        _imdb_rating_cache[key] = {'rating': rating if re.fullmatch(r'\d+(\.\d+)?', rating) else ''}
+    return jsonify(_imdb_rating_cache[key])
+
+
 @APP.route('/api/history')
 def api_history():
     selected_user = request.args.get('user', PRIMARY_USER)

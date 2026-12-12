@@ -8,6 +8,12 @@
 {% if yt or imdb %}<button type="button" class="trailer-btn"{% if yt %} data-youtube="{{ yt }}"{% else %} data-imdb="{{ imdb }}" data-type="{{ kind }}"{% endif %} data-title="{{ name }}" aria-label="Play the {{ name }} trailer" title="Trailer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg></button>{% endif %}
 {% endmacro %}
 
+{# IMDb rating in the poster's bottom left corner, shown on hover;
+   static/js/imdb-rating.js fills it in from /imdb-rating. #}
+{% macro imdb_badge(imdb, kind='movie') %}
+{% if imdb %}<span class="imdb-rating" data-imdb="{{ imdb }}" data-type="{{ kind }}" aria-hidden="true"></span>{% endif %}
+{% endmacro %}
+
 {# One title: poster, heading, details and who watched it. Used by both views. #}
 {% macro card(it, q, selected_user, all_users, session, eager=false) %}
 {% set is_episode = it.type == 'episode' %}
@@ -20,6 +26,7 @@
     <div class="poster">
       <span class="poster-type" style="--size:{{ name|poster_type_size }}cqi" aria-hidden="true">{{ name }}</span>
       {% if it.thumbnail %}<img src="{{ it.thumbnail }}" alt="" width="300" height="450"{% if not eager %} loading="lazy"{% endif %} onerror="this.remove()">{% endif %}
+      {{ imdb_badge(none if is_episode else imdb, 'show' if it.type == 'show' else 'movie') }}
       {% if selected_user == 'all' %}
       <span class="poster-bars" aria-hidden="true">{% for w in watchers %}<i style="--c:var(--bar-{{ all_users.index(w.user) % 6 if w.user in all_users else 0 }})"></i>{% endfor %}</span>
       {% endif %}
@@ -67,6 +74,7 @@
     <div class="poster">
       <span class="poster-type" style="--size:{{ name|poster_type_size }}cqi" aria-hidden="true">{{ name }}</span>
       {% if t.thumbnail %}<img src="{{ t.thumbnail }}" alt="" width="300" height="450" loading="lazy" onerror="this.remove()">{% endif %}
+      {{ imdb_badge(t.ids.imdb, t.type) }}
     </div>
     <h3 class="card-title">{{ name }}{% if t.ids.imdb %}<span class="sr-only"> on IMDb</span>{% endif %}</h3>
   </{% if t.ids.imdb %}a{% else %}div{% endif %}>
