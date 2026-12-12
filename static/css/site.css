@@ -176,13 +176,25 @@ a.card-link:focus-visible { outline-offset: 4px; border-radius: 4px }
 .recs .card-title { font-size: 14px }
 
 /* Mark a recommended movie watched: a toggle opening "now" or "on release" */
-.mark-watched { margin-top: 6px; font-size: 13px; color: var(--ink-2) }
-.mark-watched summary { cursor: pointer; width: fit-content }
-.mark-watched summary:hover { color: var(--ink) }
-.mark-watched p { display: grid; gap: 4px; margin-top: 6px }
-.mark-watched button { padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer }
-.mark-watched button:hover { border-color: var(--ink-2) }
+/* A check button on the poster's left, as the trailer's is on its right;
+   it opens the two choices over the poster */
+.mark-watched { position: absolute; top: 8px; left: 8px; z-index: 2; font-size: 13px }
+.mark-watched summary {
+  display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
+  background: rgb(0 0 0 / .62); color: #fff; list-style: none; cursor: pointer;
+  opacity: 0; transition: opacity .15s, background .15s, transform .15s;
+}
+.mark-watched summary::-webkit-details-marker { display: none }
+.mark-watched summary svg { width: 22px; height: 22px; fill: currentColor }
+.card:hover .mark-watched summary, .mark-watched summary:focus-visible, .mark-watched[open] summary { opacity: 1 }
+.mark-watched summary:hover, .mark-watched[open] summary { background: #1a8f3c; transform: scale(1.08) }
+.mark-watched summary:focus-visible { outline: 2px solid #fff; outline-offset: 2px }
+@media (hover: none) { .mark-watched summary { opacity: .9 } }
+.mark-watched p { display: grid; gap: 4px; width: max-content; margin-top: 6px; padding: 6px; border-radius: 8px; background: rgb(0 0 0 / .82) }
+.mark-watched button { padding: 6px 10px; border: 0; border-radius: 6px; background: none; color: #fff; font: inherit; text-align: left; cursor: pointer }
+.mark-watched button:hover, .mark-watched button:focus-visible { background: rgb(255 255 255 / .16) }
 .mark-watched.saving { opacity: .5; pointer-events: none }
+.mark-watched .mark-error { max-width: 200px; padding: 6px 10px; border-radius: 8px; background: rgb(0 0 0 / .82); color: #ff9b8f }
 .mark-error { margin-top: 4px; color: light-dark(#a3261a, #ff9b8f) }
 .card.watched .poster { opacity: .35 }
 .watched-note { margin-top: 6px; font-size: 13px; font-weight: 600; color: var(--ink) }

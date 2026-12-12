@@ -47,4 +47,17 @@
       if (when) mark(box, when);
     });
   });
+
+  // The choices float over the poster: a click elsewhere or Escape closes them
+  function closeOpen(except) {
+    document.querySelectorAll('.mark-watched[open]').forEach(function (box) {
+      if (box !== except) box.open = false;
+    });
+  }
+  document.addEventListener('click', function (e) {
+    closeOpen(e.target.closest && e.target.closest('.mark-watched'));
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') closeOpen(null);
+  });
 })();
