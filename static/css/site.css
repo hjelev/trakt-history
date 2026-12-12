@@ -8,9 +8,9 @@
   --bar-all: #d4d4d4;
   --bar-0: #f2cf3a;
   --bar-1: #4fcbd8;
-  --bar-2: #62c96f;
+  --bar-2: #f2695a;
   --bar-3: #e273cb;
-  --bar-4: #f2695a;
+  --bar-4: #62c96f;
   --bar-5: #8aa0ff;
   --on-bar: #141414;
 
@@ -110,8 +110,8 @@ h1.bar-name {
 /* ── Page ───────────────────────────────────────────────────────────── */
 .page { flex: 1; padding-block: 22px 48px }
 .flashes { display: grid; gap: 8px; margin-bottom: 18px }
-.flashes li { padding: 11px 15px; border-radius: 8px; background: var(--bar-2); color: var(--on-bar); font-weight: 500; overflow-wrap: anywhere }
-.flashes .flash-error { background: var(--bar-4) }
+.flashes li { padding: 11px 15px; border-radius: 8px; background: var(--bar-4); color: var(--on-bar); font-weight: 500; overflow-wrap: anywhere }
+.flashes .flash-error { background: var(--bar-2) }
 
 .found { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 32px; margin-bottom: 16px; color: var(--ink-2) }
 .chip { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding-inline: 12px; border-radius: 8px; background: var(--ink); color: var(--ground); font-size: 14px; font-weight: 550 }
