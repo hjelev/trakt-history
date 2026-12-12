@@ -175,6 +175,18 @@ a.card-link:focus-visible { outline-offset: 4px; border-radius: 4px }
 .recs-row { display: grid; grid-auto-flow: column; grid-auto-columns: clamp(112px, 10vw, 148px); gap: 16px; overflow-x: auto; padding: 5px 5px 10px; margin-inline: -5px; scrollbar-width: thin }
 .recs .card-title { font-size: 14px }
 
+/* Mark a recommended movie watched: a toggle opening "now" or "on release" */
+.mark-watched { margin-top: 6px; font-size: 13px; color: var(--ink-2) }
+.mark-watched summary { cursor: pointer; width: fit-content }
+.mark-watched summary:hover { color: var(--ink) }
+.mark-watched p { display: grid; gap: 4px; margin-top: 6px }
+.mark-watched button { padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer }
+.mark-watched button:hover { border-color: var(--ink-2) }
+.mark-watched.saving { opacity: .5; pointer-events: none }
+.mark-error { margin-top: 4px; color: light-dark(#a3261a, #ff9b8f) }
+.card.watched .poster { opacity: .35 }
+.watched-note { margin-top: 6px; font-size: 13px; font-weight: 600; color: var(--ink) }
+
 /* ── Calendar ───────────────────────────────────────────────────────── */
 .day { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 24px; padding-block: 24px 32px; border-top: 1px solid var(--line) }
 .day-date { position: sticky; top: 84px; align-self: start; font-size: 26px; line-height: 1.02; font-weight: 800; font-stretch: 75%; text-wrap: balance }

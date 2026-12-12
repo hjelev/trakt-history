@@ -50,8 +50,9 @@
 </article>
 {% endmacro %}
 
-{# One recommended title: poster, heading, kind and year. #}
-{% macro rec_card(t) %}
+{# One recommended title: poster, heading, kind and year. With mark, a movie
+   offers to be marked watched (static/js/watched.js sends it to Trakt). #}
+{% macro rec_card(t, mark=false) %}
 {% set name = t.title or 'Untitled' %}
 <article class="card">
   <{% if t.ids.imdb %}a href="https://www.imdb.com/title/{{ t.ids.imdb }}/" target="_blank" rel="noopener noreferrer"{% else %}div{% endif %} class="card-link">
@@ -62,5 +63,14 @@
     <h3 class="card-title">{{ name }}{% if t.ids.imdb %}<span class="sr-only"> on IMDb</span>{% endif %}</h3>
   </{% if t.ids.imdb %}a{% else %}div{% endif %}>
   <p class="card-meta"><span>{{ 'Series' if t.type == 'show' else 'Movie' }}</span>{% if t.year %}<span>{{ t.year }}</span>{% endif %}</p>
+  {% if mark and t.type == 'movie' and t.ids.imdb %}
+  <details class="mark-watched" data-imdb="{{ t.ids.imdb }}">
+    <summary>Mark watched</summary>
+    <p role="group" aria-label="When did you watch {{ name }}?">
+      <button type="button" data-when="now">Just now</button>
+      <button type="button" data-when="released">On release date</button>
+    </p>
+  </details>
+  {% endif %}
 </article>
 {% endmacro %}

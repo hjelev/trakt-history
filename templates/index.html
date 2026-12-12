@@ -164,7 +164,7 @@
     <section class="recs" style="--c:var(--bar-{{ all_users.index(data.catalogs_user) % 6 if data.catalogs_user in all_users else 0 }})" aria-labelledby="cat-{{ loop.index }}">
       <h2 id="cat-{{ loop.index }}">{{ cat.name }} <span>{% if cat.by %}{{ cat.by }}{% else %}{{ cat.titles|length }} {{ 'series' if cat.type == 'series' else 'movie' if cat.titles|length == 1 else 'movies' }}{% endif %}</span></h2>
       <ul class="recs-row" tabindex="0" aria-labelledby="cat-{{ loop.index }}">
-        {% for t in cat.titles %}<li>{{ rec_card(t) }}</li>{% endfor %}
+        {% for t in cat.titles %}<li>{{ rec_card(t, mark=session.trakt_user and session.trakt_user == data.catalogs_user) }}</li>{% endfor %}
       </ul>
     </section>
     {% endfor %}
@@ -216,5 +216,6 @@
 
   <script src="{{ url_for('static', filename='js/actor-photo.js') }}"></script>
   {% if session.trakt_user %}<script src="{{ url_for('static', filename='js/rating.js') }}"></script>{% endif %}
+  {% if session.trakt_user and view_mode == 'recommendations' %}<script src="{{ url_for('static', filename='js/watched.js') }}"></script>{% endif %}
 </body>
 </html>

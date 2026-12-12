@@ -2,6 +2,7 @@
 import os
 import sys
 import json
+import re
 import secrets
 import subprocess
 import importlib.util
@@ -20,6 +21,7 @@ import trakt_cast
 import trakt_oauth
 import trakt_ratings
 import trakt_recommendations
+import trakt_watched
 import threading
 import stremio_addon
 import stremio_catalogs
@@ -309,8 +311,10 @@ def recommended_titles(username):
     """Trakt's recommendations for a user, movies and shows in turn, without
     anything already in their history."""
     watched = {title_key(it) for it in load_data(username).get('items', [])}
+    marked = trakt_watched.marked_imdb_ids(username)
     found = trakt_recommendations.load(username)
-    movies, shows = ([t for t in found.get(kind) or [] if title_key(t) not in watched]
+    movies, shows = ([t for t in found.get(kind) or []
+                      if title_key(t) not in watched and (t.get('ids') or {}).get('imdb') not in marked]
                      for kind in ('movies', 'shows'))
     mixed = [t for pair in zip_longest(movies, shows) for t in pair if t]
     return mixed[:RECOMMENDATIONS]
@@ -323,6 +327,9 @@ def catalog_rows(username, media='both', search=None):
     saved = stremio_catalogs.load(username)
     wanted = {'movies': 'movie', 'series': 'series'}.get(media)
     needle = (search or '').lower()
+    # Movies watched since the catalogs were made, or just marked on the site
+    seen = {(it.get('ids') or {}).get('imdb') for it in load_data(username).get('items', [])
+            if it.get('type') == 'movie'} | trakt_watched.marked_imdb_ids(username)
     rows = []
     for cat in (saved.get('ai') or []) + (saved.get('related') or []):
         if wanted and cat.get('type') != wanted:
@@ -330,7 +337,8 @@ def catalog_rows(username, media='both', search=None):
         titles = [{'title': m.get('name'), 'year': m.get('releaseInfo'), 'thumbnail': m.get('poster'),
                    'type': 'show' if m.get('type') == 'series' else 'movie', 'ids': {'imdb': m.get('id')}}
                   for m in cat.get('metas') or []
-                  if not needle or needle in (m.get('name') or '').lower()]
+                  if (not needle or needle in (m.get('name') or '').lower())
+                  and not (m.get('type') == 'movie' and m.get('id') in seen)]
         if titles:
             rows.append({'name': cat.get('name') or 'Untitled', 'type': cat.get('type'), 'titles': titles})
     return rows
@@ -848,6 +856,35 @@ def rate():
 
     trakt_ratings.set_local_rating(logged_in_user, item_type, trakt_id, rating)
     return jsonify({'success': True, 'rating': rating})
+
+
+@APP.route('/watched', methods=['POST'])
+def watched():
+    """Mark a recommended movie as watched, now or on its release date."""
+    logged_in_user = session.get('trakt_user')
+    if not logged_in_user:
+        return jsonify({'error': 'not logged in'}), 401
+    if not _valid_csrf(request.headers.get('X-CSRF-Token')):
+        return jsonify({'error': 'invalid csrf token'}), 403
+
+    payload = request.get_json(silent=True) or {}
+    when = payload.get('when')
+    imdb_id = payload.get('imdb')
+    if when not in ('now', 'released'):
+        return jsonify({'error': 'invalid when'}), 400
+    if not (isinstance(imdb_id, str) and re.fullmatch(r'tt\d+', imdb_id)):
+        return jsonify({'error': 'invalid imdb id'}), 400
+
+    try:
+        trakt_watched.push_watched(logged_in_user, {'imdb': imdb_id}, when)
+    except trakt_watched.WatchedError as e:
+        if e.status == 401:
+            session.pop('trakt_user', None)
+            session.pop('csrf_token', None)
+        return jsonify({'error': str(e)}), e.status
+
+    trakt_watched.remember(logged_in_user, imdb_id)
+    return jsonify({'success': True})
 
 
 @APP.route('/api/history')
