@@ -173,7 +173,7 @@ The catalogs leave out everything you have watched:
 
 - **Trakt Recommended** (movies and series) - Trakt's personal recommendations
 - **Because you watched X** - Trakt's related titles for your 3 latest movies and 2 latest shows
-- **AI: <theme>** and **AI: If you loved …** (movies and series) - themed lists Claude picks
+- **AI: <theme>** and **AI: <loved titles>** (movies) - themed lists Claude picks
   from your ratings and history, plus lists from only the titles you loved and liked
   (rated 7-10), once a day. Made with the Claude Code command line when it is installed
   and logged in, which uses a Claude subscription (Pro is enough) instead of API credits;

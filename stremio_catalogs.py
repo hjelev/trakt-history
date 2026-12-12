@@ -49,7 +49,7 @@ SEED_SHOWS = 2           # ...and for shows
 RELATED_LIMIT = 40
 RELATED_MAX_AGE = 12 * 3600
 AI_MAX_AGE = 24 * 3600
-AI_PICKS = 25
+AI_PICKS = 50
 AI_MODEL = os.getenv('AI_MODEL', 'claude-opus-5-5')
 # Pause between Trakt calls: the Pi shares the app's rate limit with the updater
 TRAKT_PAUSE = 1.0
@@ -237,7 +237,7 @@ def _taste(username):
 
 
 AI_SYSTEM = (
-    'You recommend movies and TV series to one person, based on what they '
+    'You recommend movies or TV series to one person, based on what they '
     'watched and how they rated it. Suggest real, released titles only, '
     'with their original release year, and never anything they have '
     'already watched. Prefer titles they are unlikely to have heard of '
@@ -246,16 +246,14 @@ AI_SYSTEM = (
 
 
 DEFAULT_INSTRUCTIONS = (
-    'Make four lists, one of each focus and type, each with about '
+    'Make two movie lists (type "movie" only, no series), each with about '
     f'{AI_PICKS} picks and a short catalog name of at most 40 characters:\n'
-    '- focus "theme", type "movie" and type "series": picks around one theme '
-    'you see in this taste, named after that theme (for example '
-    '"Slow-burn sci-fi mysteries").\n'
-    '- focus "loved", type "movie" and type "series": picks for someone who '
-    'loved and liked exactly the titles rated 7-10 above, weighing the loved '
-    'ones most; ignore the rest of the history except to avoid repeats. Name '
-    'it after a few of those titles (for example "If you loved Alita & '
-    'The Matrix").'
+    '- focus "theme": picks around one theme you see in this taste, named '
+    'after that theme.\n'
+    '- focus "loved": picks for someone who loved and liked exactly the '
+    'titles rated 7-10 above, weighing the loved ones most; ignore the rest '
+    'of the history except to avoid repeats. Name it after a few of those '
+    'titles.'
 )
 INSTRUCTIONS_MAX = 4000
 AI_MAX_LISTS = 8
@@ -291,8 +289,8 @@ def _ai_request(username):
     return (
         f'{_taste(username)}\n\n'
         f'{instructions(username)}\n\n'
-        'Give every list a "focus": one or two lowercase words naming what it '
-        'is about, the same for the movie and series list of one idea. '
+        'Make only the lists and types asked for above. Give every list a '
+        '"focus": one or two lowercase words naming what it is about. '
         f'At most {AI_MAX_LISTS} lists.'
     )
 
