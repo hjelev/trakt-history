@@ -2,7 +2,7 @@
 
 ## How the Scheduler Works
 
-The scheduler automatically updates your Trakt watch history every hour. It:
+The scheduler automatically updates your Trakt watch history every 4 hours, starting with a run as soon as it starts. It:
 
 1. **Runs as its own process** - `scheduler.py`, independent of the Flask web app
 2. **Updates all configured users** - PRIMARY_USER and any ADDITIONAL_USERS  
@@ -17,7 +17,7 @@ The scheduler automatically updates your Trakt watch history every hour. It:
 ### Option 1: As a Systemd Service (Recommended)
 
 On Linux, run the scheduler as a dedicated systemd service so it survives reboots and restarts
-on failure. See the **Automatic Hourly Updates (Scheduler Service)** section in
+on failure. See the **Automatic Updates (Scheduler Service)** section in
 [README.md](README.md) for the full setup; in short:
 
 ```bash
@@ -110,7 +110,7 @@ python scripts/update_trakt_local.py --user masoko --limit 5 --no-enrichment
 **Issue**: Updates taking too long
 - **Note**: First run may take 5-15 minutes to fetch posters/cast
 - **Subsequent runs**: Should be faster (incremental, respects cache)
-- **All users**: Incremental updates each hour; ratings are always fetched fresh
+- **All users**: Incremental updates every 4 hours; ratings are always fetched fresh
 - **Manual full refresh**: run the update script with `--force` if needed
 
 ## Configuration
@@ -129,7 +129,11 @@ The scheduler updates:
 
 ## Performance Notes
 
-- **Schedule**: Every 1 hour
+- **Schedule**: Every 4 hours, plus one run right after the scheduler starts
+- **Stremio catalogs**: refreshed after each user's update — Trakt's recommendations every run,
+  "Because you watched" when over 12 hours old or your recent watches changed, AI picks when
+  over 24 hours old (so about once a day). Saving new AI instructions on `/stremio` makes the
+  next run rebuild the AI picks; `python3 stremio_catalogs.py <user> --ai` rebuilds them now.
 - **All users**: Incremental updates (no `--force`) to stay fast and avoid timeouts
 - **Ratings**: Always fetched fresh on every run (the ratings API is fast)
 - **Timeout**: 10 minutes per user

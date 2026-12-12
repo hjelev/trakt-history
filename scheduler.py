@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Background task scheduler for automatic Trakt history updates.
-Runs update_trakt_local.py every hour for all users.
+Runs update_trakt_local.py every 4 hours for all users.
 """
 
 import os

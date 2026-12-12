@@ -254,9 +254,9 @@ sudo systemctl stop trakt-app.service
 sudo systemctl disable trakt-app.service
 ```
 
-## ⏰ Automatic Hourly Updates (Scheduler Service)
+## ⏰ Automatic Updates (Scheduler Service)
 
-The scheduler (`scheduler.py`) runs `scripts/update_trakt_local.py` once per hour for your
+The scheduler (`scheduler.py`) runs `scripts/update_trakt_local.py` every 4 hours for your
 `PRIMARY_USER` and each of your `ADDITIONAL_USERS`, keeping your local history fresh without
 manual refreshes. It runs as its **own** systemd service, independent of `trakt-app.service` —
 you can run either or both. Output goes to the systemd journal and to `scheduler.log`.
@@ -315,7 +315,7 @@ sudo systemctl stop trakt-scheduler.service
 sudo systemctl disable trakt-scheduler.service
 ```
 
-> **Note:** The first update runs ~1 hour after the service starts. To update immediately,
+> **Note:** The first update runs as soon as the service starts. To update at any other time,
 > run `python scripts/update_trakt_local.py --user <name>` or click **🔄 Refresh** in the web UI.
 
 ## 📁 Project Structure
@@ -325,7 +325,7 @@ trakt-history/
 ├── app.py                          # Main Flask application
 ├── authenticate.py                 # Trakt OAuth authentication script
 ├── main.py                         # Trakt API wrapper module
-├── scheduler.py                    # Hourly auto-update scheduler
+├── scheduler.py                    # Auto-update scheduler (every 4 hours)
 ├── requirements.txt                # Python dependencies
 ├── .env.example                    # Environment variables template
 ├── .env                            # Your environment config (not in git)
