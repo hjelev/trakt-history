@@ -29,7 +29,8 @@ _rebuild_lock = threading.Lock()
 def _user_catalogs(username):
     """The user's catalogs, rebuilt only when one of their files changes."""
     paths = [trakt_ratings._data_path(username, kind) for kind in ('raw', 'history')]
-    paths += [trakt_recommendations.data_path(username), stremio_catalogs.data_path(username)]
+    paths += [trakt_recommendations.data_path(username), stremio_catalogs.data_path(username),
+              stremio_catalogs.DETAILS_PATH]
     stamp = tuple(os.path.getmtime(p) if os.path.exists(p) else 0 for p in paths)
     cached = _cache.get(username)
     if not cached or cached[0] != stamp:

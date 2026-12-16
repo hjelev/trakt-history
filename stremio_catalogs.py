@@ -15,6 +15,9 @@ each history update, for users who have logged in on the site.
     it is installed and logged in (uses a Claude subscription, no API
     credits), otherwise with the API when ANTHROPIC_API_KEY is set.
 
+Every title gets its IMDb rating and genres from Cinemeta, looked up once per
+title and kept in _data/stremio_details.json.
+
 The catalogs reuse the site's Trakt app, so no other app takes a slot.
 
 Run by hand: python3 stremio_catalogs.py [username] [--ai]
@@ -41,6 +44,8 @@ import trakt_recommendations
 
 DATA_DIR = trakt_oauth.DATA_DIR
 KEYS_PATH = os.path.join(DATA_DIR, 'stremio_keys.json')
+# IMDb rating and genres of every catalog title, shared by all users
+DETAILS_PATH = os.path.join(DATA_DIR, 'stremio_details.json')
 
 CINEMETA = 'https://v3-cinemeta.strem.io'
 STREMIO_API = 'https://api.strem.io/api'
@@ -61,6 +66,8 @@ AI_PICKS = 50
 AI_MODEL = os.getenv('AI_MODEL', 'claude-opus-5-5')
 # Cinemeta lookups of the AI picks run this many at a time
 CINEMETA_WORKERS = 8
+# Ratings move slowly: look a title up again after this long
+DETAILS_MAX_AGE = 14 * 24 * 3600
 # Pause between Trakt calls: the Pi shares the app's rate limit with the updater
 TRAKT_PAUSE = 1.0
 
@@ -418,6 +425,66 @@ def _lookup(kind, pick):
         return None, None
 
 
+# --- IMDb rating and genres -------------------------------------------------
+
+def _cinemeta_details(kind, imdb):
+    """{'imdbRating', 'genres'} of a title from its Cinemeta meta, which
+    carries IMDb's ratings; Cinemeta's search results have neither."""
+    response = _cinemeta_session().get(f'{CINEMETA}/meta/{kind}/{imdb}.json', timeout=20)
+    response.raise_for_status()
+    meta = response.json().get('meta') or {}
+    rating = str(meta.get('imdbRating') or '').strip()
+    genres = meta.get('genres') or meta.get('genre') or []
+    return {
+        'imdbRating': rating if re.fullmatch(r'\d+(\.\d+)?', rating) else '',
+        'genres': [g for g in genres if isinstance(g, str) and g][:6],
+    }
+
+
+def _details_key(kind, imdb):
+    return f'{kind}:{imdb}'
+
+
+def fetch_details(cats):
+    """Look up the titles of these catalogs that have no details yet, or old
+    ones, and keep them in DETAILS_PATH. A failed lookup is tried next time."""
+    details = trakt_ratings._read_json(DETAILS_PATH, {})
+    now = time.time()
+    wanted = {(m['type'], m['id']) for c in cats for m in c['metas']}
+    due = [w for w in wanted
+           if now - (details.get(_details_key(*w)) or {}).get('at', 0) > DETAILS_MAX_AGE]
+    if not due:
+        return
+
+    def look(job):
+        try:
+            return job, _cinemeta_details(*job)
+        except (requests.RequestException, ValueError) as e:
+            print(f'Warning: Cinemeta details of {job[1]} not readable: {e}')
+            return job, None
+
+    with ThreadPoolExecutor(CINEMETA_WORKERS) as pool:
+        for job, found in pool.map(look, due):
+            if found is not None:
+                details[_details_key(*job)] = dict(found, at=now)
+    trakt_ratings.write_json(DETAILS_PATH, details)
+    print(f'Cinemeta: looked up {len(due)} titles')
+
+
+def _with_details(cats):
+    """The catalogs with each title's IMDb rating and genres, where known,
+    as the imdbRating and genres Stremio shows."""
+    details = trakt_ratings._read_json(DETAILS_PATH, {})
+    for cat in cats:
+        metas = []
+        for m in cat['metas']:
+            found = details.get(_details_key(m['type'], m['id'])) or {}
+            extra = {k: found[k] for k in ('imdbRating', 'genres') if found.get(k)}
+            metas.append(dict(m, **extra) if extra else m)
+        cat['metas'] = metas
+    return cats
+
+
 def ai_picks(username, seen):
     lists = [lst for lst in _ask_claude(username)[:AI_MAX_LISTS]
              if lst['type'] in ('movie', 'series')]
@@ -496,6 +563,10 @@ def sync_user(username, force_ai=False):
 
     saved['updated'] = datetime.now(timezone.utc).isoformat(timespec='seconds')
     trakt_ratings.write_json(data_path(username), saved)
+    try:
+        fetch_details(catalogs(username))
+    except Exception as e:  # the catalogs still work without ratings and genres
+        print(f'Warning: Cinemeta details for {username} failed: {e}')
     result['stremio'] = push_to_stremio(username, saved)
     result['nuvio'] = push_to_nuvio(username, saved)
     trakt_ratings.write_json(data_path(username), saved)
@@ -634,7 +705,7 @@ def catalogs(username):
             'name': 'Trakt Recommended'} for kind in ('movie', 'series')]
     for cat in (saved.get('related') or []) + (saved.get('ai') or []):
         out.append(dict(cat, metas=[m for m in cat['metas'] if m['id'] not in seen]))
-    return out
+    return _with_details(out)
 
 
 if __name__ == '__main__':
