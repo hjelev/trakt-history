@@ -15,7 +15,7 @@ each history update, for users who have logged in on the site.
     it is installed and logged in (uses a Claude subscription, no API
     credits), otherwise with the API when ANTHROPIC_API_KEY is set.
 
-Every title gets its IMDb rating, genres and description from Cinemeta, looked up once per
+Every title gets its IMDb rating, genres, description and cast from Cinemeta, looked up once per
 title and kept in _data/stremio_details.json.
 
 The catalogs reuse the site's Trakt app, so no other app takes a slot.
@@ -69,6 +69,7 @@ CINEMETA_WORKERS = 8
 # Ratings move slowly: look a title up again after this long
 DETAILS_MAX_AGE = 14 * 24 * 3600
 DESCRIPTION_MAX = 1000
+CAST_MAX = 5
 # Pause between Trakt calls: the Pi shares the app's rate limit with the updater
 TRAKT_PAUSE = 1.0
 
@@ -429,8 +430,9 @@ def _lookup(kind, pick):
 # --- IMDb rating and genres -------------------------------------------------
 
 def _cinemeta_details(kind, imdb):
-    """{'imdbRating', 'genres', 'description'} of a title from its Cinemeta
-    meta, which carries IMDb's ratings; Cinemeta's search results have none."""
+    """{'imdbRating', 'genres', 'description', 'cast', 'links'} of a title
+    from its Cinemeta meta, which carries IMDb's ratings; Cinemeta's search
+    results have none of them."""
     response = _cinemeta_session().get(f'{CINEMETA}/meta/{kind}/{imdb}.json', timeout=20)
     response.raise_for_status()
     meta = response.json().get('meta') or {}
@@ -440,6 +442,12 @@ def _cinemeta_details(kind, imdb):
         'imdbRating': rating if re.fullmatch(r'\d+(\.\d+)?', rating) else '',
         'genres': [g for g in genres if isinstance(g, str) and g][:6],
         'description': str(meta.get('description') or '').strip()[:DESCRIPTION_MAX],
+        'cast': [c for c in meta.get('cast') or [] if isinstance(c, str) and c][:CAST_MAX],
+        # Newer Stremio apps show the cast from these links, older ones from cast
+        'links': [{'name': l['name'], 'category': 'Cast', 'url': l['url']}
+                  for l in meta.get('links') or []
+                  if isinstance(l, dict) and l.get('category') == 'Cast'
+                  and l.get('name') and l.get('url')][:CAST_MAX],
     }
 
 
@@ -453,9 +461,9 @@ def fetch_details(cats):
     details = trakt_ratings._read_json(DETAILS_PATH, {})
     now = time.time()
     wanted = {(m['type'], m['id']) for c in cats for m in c['metas']}
-    # Entries saved before descriptions were kept count as due too
+    # Entries saved before descriptions and cast were kept count as due too
     due = [w for w in wanted
-           if 'description' not in (details.get(_details_key(*w)) or {})
+           if 'cast' not in (details.get(_details_key(*w)) or {})
            or now - details[_details_key(*w)].get('at', 0) > DETAILS_MAX_AGE]
     if not due:
         return
@@ -476,14 +484,15 @@ def fetch_details(cats):
 
 
 def _with_details(cats):
-    """The catalogs with each title's IMDb rating, genres and plot, where
-    known, as the imdbRating, genres and description Stremio shows."""
+    """The catalogs with each title's IMDb rating, genres, plot and cast,
+    where known, as the imdbRating, genres, description, cast and links
+    Stremio shows."""
     details = trakt_ratings._read_json(DETAILS_PATH, {})
     for cat in cats:
         metas = []
         for m in cat['metas']:
             found = details.get(_details_key(m['type'], m['id'])) or {}
-            extra = {k: found[k] for k in ('imdbRating', 'genres', 'description') if found.get(k)}
+            extra = {k: found[k] for k in ('imdbRating', 'genres', 'description', 'cast', 'links') if found.get(k)}
             metas.append(dict(m, **extra) if extra else m)
         cat['metas'] = metas
     return cats
@@ -701,7 +710,8 @@ def push_to_nuvio(username, saved):
 
 def catalogs(username):
     """Every catalog of the user, as [{'id', 'type', 'name', 'metas'}], filtered
-    against the current history so a title disappears once it is watched."""
+    against the current history so a title disappears once it is watched, and
+    newest titles first."""
     seen = watched_imdb(username)
     recs = recommended(username)
     saved = load(username)
@@ -709,7 +719,16 @@ def catalogs(username):
             'name': 'Trakt Recommended'} for kind in ('movie', 'series')]
     for cat in (saved.get('related') or []) + (saved.get('ai') or []):
         out.append(dict(cat, metas=[m for m in cat['metas'] if m['id'] not in seen]))
+    for cat in out:
+        cat['metas'] = sorted(cat['metas'], key=_year, reverse=True)
     return _with_details(out)
+
+
+def _year(meta):
+    """A title's (first) release year, for newest-first catalogs; 0 when unknown.
+    sorted() is stable, so titles of one year keep their order of relevance."""
+    year = str(meta.get('releaseInfo') or '')[:4]
+    return int(year) if year.isdigit() else 0
 
 
 if __name__ == '__main__':
