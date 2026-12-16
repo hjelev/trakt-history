@@ -401,9 +401,10 @@ def _cinemeta_session():
 
 
 def _cinemeta_find(kind, title, year):
-    """IMDb id of a title by name and year, from Stremio's own catalog."""
+    """IMDb id of a title by name and year, from Stremio's own catalog. A slash
+    in the title (Frost/Nixon) is escaped too, or the search path breaks."""
     response = _cinemeta_session().get(
-        f'{CINEMETA}/catalog/{kind}/top/search={requests.utils.quote(title)}.json',
+        f'{CINEMETA}/catalog/{kind}/top/search={requests.utils.quote(title, safe='')}.json',
         timeout=20,
     )
     response.raise_for_status()
