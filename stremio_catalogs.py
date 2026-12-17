@@ -493,10 +493,29 @@ def _with_details(cats):
         metas = []
         for m in cat['metas']:
             found = details.get(_details_key(m['type'], m['id'])) or {}
-            extra = {k: found[k] for k in ('imdbRating', 'genres', 'description', 'cast', 'links') if found.get(k)}
+            extra = {k: found[k] for k in ('imdbRating', 'genres', 'description', 'cast') if found.get(k)}
+            links = _links(m, found)
+            if links:
+                extra['links'] = links
             metas.append(dict(m, **extra) if extra else m)
         cat['metas'] = metas
     return cats
+
+
+def _links(meta, found):
+    """The IMDb rating, genres and cast as Stremio links. A meta with links
+    gets its rating, genres and cast from them alone in newer Stremio apps,
+    which ignore imdbRating and genres then, so all three go in."""
+    links = []
+    if found.get('imdbRating'):
+        links.append({'name': found['imdbRating'], 'category': 'imdb',
+                      'url': f'https://imdb.com/title/{meta["id"]}'})
+    manifest = requests.utils.quote(f'{CINEMETA}/manifest.json', safe='')
+    for genre in found.get('genres') or []:
+        links.append({'name': genre, 'category': 'Genres',
+                      'url': f'stremio:///discover/{manifest}/{meta["type"]}/top'
+                             f'?genre={requests.utils.quote(genre, safe="")}'})
+    return links + list(found.get('links') or [])
 
 
 def ai_picks(username, seen):
