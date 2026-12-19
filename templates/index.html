@@ -12,6 +12,14 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>{{ owner }} – Trakt history</title>
+  {# One canonical spelling per page. Only pages with at most one of person,
+     genre, actor or view are indexed: their combinations, and media, year,
+     period, rated, search and paging, only narrow a page that is indexed. #}
+  <link rel="canonical" href="{{ site_root() }}{{ clean_url('index', **dict(q, page=data.page)) }}">
+  {% set facets = [not everyone, data.filter_genre, data.filter_actor, view_mode != 'gallery'] | select | list %}
+  {% if facets | length > 1 or data.filter_search or data.filter_year or data.filter_rated or data.filter_period != 'all' or data.filter_media != 'both' or data.page > 1 or data.per_page != default_per_page %}
+  <meta name="robots" content="noindex, follow">
+  {% endif %}
   {% if session.trakt_user %}<meta name="csrf-token" content="{{ session.csrf_token }}">
   <meta name="session-user" content="{{ session.trakt_user }}">{% endif %}
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 6 6'><rect width='6' height='6' fill='%23d4d4d4'/><path fill='%23f2cf3a' d='M1 0h1v6H1z'/><path fill='%234fcbd8' d='M2 0h1v6H2z'/><path fill='%2362c96f' d='M3 0h1v6H3z'/><path fill='%23e273cb' d='M4 0h1v6H4z'/><path fill='%23f2695a' d='M5 0h1v6H5z'/></svg>">

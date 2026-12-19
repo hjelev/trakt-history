@@ -13,7 +13,7 @@ from flask import Flask, abort, render_template, jsonify, redirect, url_for, fla
 from itertools import zip_longest
 from math import ceil
 from dotenv import load_dotenv
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), '.env'))
 
@@ -124,6 +124,18 @@ def clean_url_filter(endpoint, **kwargs):
 
 
 APP.jinja_env.globals['clean_url'] = clean_url_filter
+
+
+def site_root():
+    """The public origin for canonical links: the one in TRAKT_REDIRECT_URI,
+    since behind the reverse proxy the request itself arrives as plain HTTP."""
+    parts = urlsplit(os.getenv('TRAKT_REDIRECT_URI') or '')
+    if parts.scheme and parts.netloc:
+        return f"{parts.scheme}://{parts.netloc}"
+    return request.url_root.rstrip('/')
+
+
+APP.jinja_env.globals['site_root'] = site_root
 
 
 _actor_photos = {'mtime': None, 'photos': {}}
@@ -763,7 +775,7 @@ def index(params=None):
     stats['avg_rating'] = round(sum(ratings) / len(ratings), 1) if ratings else None
     stats['rated_count'] = len(ratings)
 
-    return render_template('index.html', data=paged, per_page_options=per_page_options, available_years=available_years, stats=stats,
+    return render_template('index.html', data=paged, per_page_options=per_page_options, default_per_page=DEFAULT_PER_PAGE, available_years=available_years, stats=stats,
                            all_users=ALL_USERS, selected_user=selected_user, primary_user=PRIMARY_USER, view_mode=view_mode,
                            login_enabled=trakt_oauth.is_configured(),
                            latest=latest_by_user(all_items) if selected_user == ALL_USERS_KEY else {})
