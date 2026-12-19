@@ -11,6 +11,7 @@ import requests
 from datetime import datetime, timedelta
 from flask import Flask, abort, render_template, jsonify, redirect, url_for, flash, request, session
 from itertools import zip_longest
+from markupsafe import escape
 from math import ceil
 from dotenv import load_dotenv
 from urllib.parse import quote, urlsplit
@@ -44,6 +45,8 @@ def _security_headers(response):
     response.headers.setdefault('X-Frame-Options', 'DENY')
     response.headers.setdefault('Content-Security-Policy', "frame-ancestors 'none'")
     response.headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
+    if response.mimetype == 'application/json':
+        response.headers.setdefault('X-Robots-Tag', 'noindex')
     if APP.config['SESSION_COOKIE_SECURE']:
         response.headers.setdefault('Strict-Transport-Security', 'max-age=31536000')
     return response
@@ -399,6 +402,9 @@ def group_genres(items, name_search=None):
     return genres
 
 
+VIEW_MODES = ('gallery', 'calendar', 'actors', 'genres', 'recommendations')
+
+
 @APP.route('/')
 @APP.route('/<path:params>')
 def index(params=None):
@@ -414,12 +420,19 @@ def index(params=None):
             args['user'] = parts[0]
             parts = parts[1:]
 
-        # Parse pairs: param/value
-        for i in range(0, len(parts) - 1, 2):
-            if i + 1 < len(parts):
-                key = parts[i]
-                value = unquote(parts[i + 1])  # URL decode the value
-                args[key] = value
+        # Parse pairs: param/value. A path the site does not make (a stray
+        # segment, an unknown name or a missing value) is a 404, not the
+        # home page under another address.
+        if len(parts) % 2 or any(key not in known_keys or key == 'user' for key in parts[::2]):
+            abort(404)
+        for key, value in zip(parts[::2], parts[1::2]):
+            args[key] = unquote(value)
+        if args.get('view', 'gallery').strip().lower() not in VIEW_MODES \
+                or args.get('media', 'both').strip().lower() not in ('both', 'movies', 'series') \
+                or args.get('period', 'all').strip().lower() not in ('all', 'week', 'month', 'year') \
+                or not str(args.get('page', '1')).isdigit() \
+                or not str(args.get('per_page', '1')).isdigit():
+            abort(404)
     
     # Merge with query string args (fallback for old URLs)
     for key in request.args:
@@ -447,7 +460,7 @@ def index(params=None):
     # optional genre filter
     genre = args.get('genre')
     if genre:
-        genre = genre.strip()
+        genre = genre.strip().lower()  # genres are stored lowercase
 
     # optional actor filter
     actor = args.get('actor')
@@ -485,7 +498,7 @@ def index(params=None):
     # or 'recommendations'
     view_mode = args.get('view', 'gallery') or 'gallery'
     view_mode = view_mode.strip().lower()
-    if view_mode not in ('gallery', 'calendar', 'actors', 'genres', 'recommendations'):
+    if view_mode not in VIEW_MODES:
         view_mode = 'gallery'
     if view_mode == 'actors':
         actor = None  # the view lists every actor
@@ -512,6 +525,11 @@ def index(params=None):
             except Exception:
                 return False
         items_all = [it for it in items_all if _match_actor(it)]
+
+    # A genre or actor with nothing behind it is an empty page: say so, so
+    # search engines drop it, while people still get the page with its menus
+    status = 404 if (genre or actor) and not items_all else 200
+    requested_page = page
 
     # Filter by search query (searches title, actors, and year).
     # The actors and genres views search their own names instead.
@@ -778,7 +796,35 @@ def index(params=None):
     return render_template('index.html', data=paged, per_page_options=per_page_options, default_per_page=DEFAULT_PER_PAGE, available_years=available_years, stats=stats,
                            all_users=ALL_USERS, selected_user=selected_user, primary_user=PRIMARY_USER, view_mode=view_mode,
                            login_enabled=trakt_oauth.is_configured(),
-                           latest=latest_by_user(all_items) if selected_user == ALL_USERS_KEY else {})
+                           latest=latest_by_user(all_items) if selected_user == ALL_USERS_KEY else {}), \
+        404 if requested_page > page else status
+
+
+@APP.route('/robots.txt')
+def robots_txt():
+    lines = ['User-agent: *', 'Allow: /']
+    lines += [f'Disallow: {p}' for p in ('/api/', '/raw', '/auth/', '/stremio/', '/refresh',
+                                         '/rate', '/watched', '/trailer', '/imdb-rating')]
+    lines += ['', f'Sitemap: {site_root()}/sitemap.xml', '']
+    return APP.response_class('\n'.join(lines), mimetype='text/plain')
+
+
+@APP.route('/sitemap.xml')
+def sitemap_xml():
+    """The pages meant for search: everyone, each person, and each genre and
+    actor across everyone. Their combinations are noindex (see index.html)."""
+    items = load_all_data().get('items', [])
+    genres = sorted({g for it in items for g in (it.get('genres') or []) if g})
+    actors = sorted({a for it in items for a in (it.get('cast') or []) if a})
+    paths = ['/'] + [clean_url_filter('index', user=u) for u in ALL_USERS]
+    paths += [clean_url_filter('index', view=v) for v in ('actors', 'genres', 'calendar')]
+    paths += [clean_url_filter('index', genre=g) for g in genres]
+    paths += [clean_url_filter('index', actor=a) for a in actors]
+    root = escape(site_root())
+    body = ''.join(f'<url><loc>{root}{escape(p)}</loc></url>' for p in paths)
+    xml = ('<?xml version="1.0" encoding="UTF-8"?>\n'
+           f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{body}</urlset>\n')
+    return APP.response_class(xml, mimetype='application/xml')
 
 
 @APP.route('/auth/login')
