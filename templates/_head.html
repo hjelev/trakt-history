@@ -1,0 +1,26 @@
+{# Shared <head>; meta comes from page_meta() in app.py #}
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>{{ meta.title }}</title>
+  <meta name="description" content="{{ meta.description }}">
+  {% if meta.noindex %}<meta name="robots" content="noindex, follow">{% endif %}
+  <link rel="canonical" href="{{ meta.url }}">
+  <meta property="og:site_name" content="{{ site_name }}">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="{{ meta.title }}">
+  <meta property="og:description" content="{{ meta.description }}">
+  <meta property="og:url" content="{{ meta.url }}">
+  <meta property="og:image" content="{{ meta.image or site_root() ~ url_for('static', filename='img/og.png') }}">
+  <meta name="twitter:card" content="{{ 'summary' if meta.image else 'summary_large_image' }}">
+  {% for block in meta.schema %}<script type="application/ld+json">{{ block|tojson }}</script>
+  {% endfor %}
+  {% if session.trakt_user %}<meta name="csrf-token" content="{{ session.csrf_token }}">
+  <meta name="session-user" content="{{ session.trakt_user }}">{% endif %}
+  <link rel="icon" href="/favicon.ico" sizes="48x48">
+  <link rel="icon" href="{{ url_for('static', filename='img/favicon.svg') }}" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/apple-touch-icon.png') }}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
+  <link href="{{ url_for('static', filename='css/site.css') }}" rel="stylesheet">

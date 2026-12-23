@@ -1,0 +1,20 @@
+{% set q = {} %}{% set everyone = true %}{% set compact = true %}{% set bar_h1 = false %}
+<!doctype html>
+<html lang="en">
+<head>
+{% include '_head.html' %}
+</head>
+<body>
+{% include '_bars.html' %}
+  <main class="page">
+    <div class="empty">
+      <h1>Nothing on this channel</h1>
+      <p>There is no page at this address. Try <a href="/">everything we've watched</a>, or browse by <a href="{{ clean_url('index', view='genres') }}">genre</a> or <a href="{{ clean_url('index', view='actors') }}">actor</a>.</p>
+    </div>
+  </main>
+  <footer class="foot">
+    <p class="foot-links">
+      {% include '_credits.html' %}
+  </footer>
+</body>
+</html>

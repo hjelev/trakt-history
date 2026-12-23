@@ -22,7 +22,7 @@
 {% set trakt_id = it.ids.trakt if it.ids else none %}
 {% set watchers = it.watchers or [{'user': it._user or selected_user, 'rating': it.rating, 'watched_at': it.watched_at, 'plays': 1}] %}
 <article class="card" style="--c:var(--bar-{{ all_users.index(watchers[0].user) % 6 if watchers[0].user in all_users else 0 }})">
-  <{% if imdb %}a href="https://www.imdb.com/title/{{ imdb }}/" target="_blank" rel="noopener noreferrer"{% else %}div{% endif %} class="card-link">
+  <a href="{{ title_path(it) }}" class="card-link">
     <div class="poster">
       <span class="poster-type" style="--size:{{ name|poster_type_size }}cqi" aria-hidden="true">{{ name }}</span>
       {% if it.thumbnail %}<img src="{{ it.thumbnail }}" alt="" width="300" height="450"{% if not eager %} loading="lazy"{% endif %} onerror="this.remove()">{% endif %}
@@ -31,8 +31,8 @@
       <span class="poster-bars" aria-hidden="true">{% for w in watchers %}<i style="--c:var(--bar-{{ all_users.index(w.user) % 6 if w.user in all_users else 0 }})"></i>{% endfor %}</span>
       {% endif %}
     </div>
-    <h3 class="card-title">{{ name }}{% if imdb %}<span class="sr-only"> on IMDb</span>{% endif %}</h3>
-  </{% if imdb %}a{% else %}div{% endif %}>
+    <h3 class="card-title">{{ name }}</h3>
+  </a>
   {{ trailer_button(name, it.trailer, none if is_episode else imdb, 'show' if it.type == 'show' else 'movie') }}
 
   {% if is_episode %}<p class="card-episode">S{{ it.season if it.season is not none else '?' }} E{{ it.number if it.number is not none else '?' }}{% if it.title and it.title != name %} <span>{{ it.title }}</span>{% endif %}</p>{% endif %}
@@ -90,4 +90,30 @@
   </details>
   {% endif %}
 </article>
+{% endmacro %}
+
+{# A poster with its title, for the "more like this" row of a title's page #}
+{% macro title_tile(it) %}
+{% set name = title_name(it) %}
+<article class="card">
+  <a href="{{ title_path(it) }}" class="card-link">
+    <div class="poster">
+      <span class="poster-type" style="--size:{{ name|poster_type_size }}cqi" aria-hidden="true">{{ name }}</span>
+      {% if it.thumbnail %}<img src="{{ it.thumbnail }}" alt="" width="300" height="450" loading="lazy" onerror="this.remove()">{% endif %}
+    </div>
+    <h3 class="card-title">{{ name }}</h3>
+  </a>
+  {% if it.year %}<p class="card-meta"><span>{{ it.year }}</span></p>{% endif %}
+</article>
+{% endmacro %}
+
+{# An actor's photo with their name; the name fills in for a missing photo #}
+{% macro person_card(name, href, titles=none) %}
+{% set photo = actor_photo(name) %}
+<a class="person" href="{{ href }}">
+  <span class="poster"><span class="poster-type" style="--size:{{ name|poster_type_size }}cqi" aria-hidden="true">{{ name }}</span>
+    {%- if photo %}<img src="{{ photo }}" alt="" width="400" height="600" loading="lazy" onerror="this.remove()">{% endif %}</span>
+  <strong>{{ name }}</strong>
+  {% if titles is not none %}<span class="person-count">{{ titles }} {{ 'title' if titles == 1 else 'titles' }}</span>{% endif %}
+</a>
 {% endmacro %}

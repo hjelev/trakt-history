@@ -55,12 +55,14 @@ ul { list-style: none }
 .bars.is-person { height: clamp(190px, 16vw, 230px) }
 .is-person .bar[aria-current] { flex-grow: 4.5 }
 .bar:focus-visible { outline-color: var(--on-bar); outline-offset: -6px }
-.bar-name { font-size: 16px; font-weight: 650; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-h1.bar-name {
+.bar-name { flex-shrink: 0; font-size: 16px; font-weight: 650; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.bar[aria-current] .bar-name {
   font-size: clamp(34px, 4.6vw, 74px); line-height: 1; padding-bottom: .12em;
   font-weight: 800; font-stretch: 112%; letter-spacing: -.035em;
 }
-.bar-sum { max-width: 32ch; text-wrap: balance; font-size: clamp(15px, 1.25vw, 18px); line-height: 1.35; font-weight: 500 }
+.bar-stats { display: flex; flex-wrap: wrap; gap: 12px clamp(18px, 2vw, 34px) }
+.bar-stats > span { display: flex; flex-direction: column; font-size: 14px; line-height: 1.3 }
+.bar-stats b { font-size: clamp(22px, 2vw, 32px); line-height: 1.05; font-weight: 800; font-stretch: 75% }
 .bar-last { font-size: 14px; line-height: 1.3 }
 .bar-last strong {
   display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
@@ -71,15 +73,14 @@ h1.bar-name {
 
 .bars.is-compact { height: 64px }
 .is-compact .bar { justify-content: center; padding-block: 0 }
-.is-compact h1.bar-name { font-size: 26px; padding-bottom: .1em }
+.is-compact .bar[aria-current] .bar-name { font-size: 26px; padding-bottom: .1em }
 
 /* ── Toolbar ────────────────────────────────────────────────────────── */
 .toolbar { position: sticky; top: 0; z-index: 10; background: var(--ground); border-bottom: 1px solid var(--line) }
 .toolbar-in, .page, .foot { width: 100%; max-width: 1760px; margin-inline: auto; padding-inline: var(--gutter) }
 .toolbar-in { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding-block: 12px }
 
-.home { display: grid; place-items: center; width: var(--control); height: var(--control); border-radius: 8px; background: var(--sunken) }
-.home:hover { background: var(--ink); color: var(--ground) }
+.filters-toggle { display: none }
 
 .seg { display: flex; background: var(--sunken); border-radius: 8px; padding: 3px }
 .seg a {
@@ -90,17 +91,17 @@ h1.bar-name {
 .seg a[aria-current] { background: var(--ink); color: var(--ground) }
 
 .filters { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0 }
-.filters select, .filters input[type=search] {
+.filters select, .pager select, .filters input[type=search] {
   height: var(--control); border: 1px solid transparent; border-radius: 8px;
   background: transparent; color: var(--ink); font: 500 14px/1 Archivo, system-ui, sans-serif;
 }
-.filters select {
+.filters select, .pager select {
   appearance: none; field-sizing: content; padding: 0 28px 0 10px; cursor: pointer;
   background: no-repeat right 10px center / 10px 6px
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6' fill='none' stroke='%23808080' stroke-width='1.8'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E");
 }
-.filters select:hover { background-color: var(--sunken) }
-.filters option { background: var(--raised); color: var(--ink) }
+.filters select:hover, .pager select:hover { background-color: var(--sunken) }
+.filters option, .pager option { background: var(--raised); color: var(--ink) }
 .filters input[type=search] { flex: 1 1 220px; min-width: 0; max-width: 380px; margin-left: auto; padding: 0 13px; background: var(--raised); border-color: var(--line) }
 .filters input[type=search]::placeholder { color: var(--ink-2); opacity: 1 }
 
@@ -121,7 +122,7 @@ button.link { background: none; border: 0; padding: 0; font: inherit; cursor: po
 .clear { font-size: 14px }
 
 .empty { padding-block: 9vh; max-width: 44ch }
-.empty h2 { font-size: clamp(30px, 4vw, 52px); line-height: 1; font-weight: 800; font-stretch: 75%; margin-bottom: 14px; text-wrap: balance }
+.empty h1, .empty h2 { font-size: clamp(30px, 4vw, 52px); line-height: 1; font-weight: 800; font-stretch: 75%; margin-bottom: 14px; text-wrap: balance }
 
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(182px, 1fr)); gap: 34px clamp(14px, 1.6vw, 24px) }
 
@@ -210,7 +211,7 @@ a.card-link:focus-visible { outline-offset: 4px; border-radius: 4px }
 .watched-note { margin-top: 6px; font-size: 13px; font-weight: 600; color: var(--ink) }
 
 /* ── Calendar ───────────────────────────────────────────────────────── */
-.day { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 24px; padding-block: 24px 32px; border-top: 1px solid var(--line) }
+.day { scroll-margin-top: 62px; display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 24px; padding-block: 24px 32px; border-top: 1px solid var(--line) }
 .day-date { position: sticky; top: 84px; align-self: start; font-size: 26px; line-height: 1.02; font-weight: 800; font-stretch: 75%; text-wrap: balance }
 .day-date span { display: block; margin-top: 7px; font-size: 14px; font-weight: 400; font-stretch: 100%; color: var(--ink-2) }
 .day .grid { grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 26px 24px }
@@ -224,6 +225,7 @@ a.card-link:focus-visible { outline-offset: 4px; border-radius: 4px }
 .actors { columns: 190px; column-gap: 24px }
 .actors li { break-inside: avoid }
 .actors a { display: block; padding-block: 5px; font-weight: 550; overflow-wrap: break-word }
+.actors a > span { margin-left: 3px; font-weight: 400; color: var(--ink-2) }
 .actors a:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px }
 
 /* ── Genres ─────────────────────────────────────────────────────────── */
@@ -236,17 +238,59 @@ a.card-link:focus-visible { outline-offset: 4px; border-radius: 4px }
 .genres a:hover h2 { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px }
 .genre-count { display: block; margin-top: 4px; font-size: 14px; color: var(--ink-2) }
 
-/* heading of one actor's titles */
-.actor-head { display: flex; align-items: flex-end; gap: clamp(16px, 2vw, 28px); margin-bottom: 18px }
-.actor-head img { flex: none; width: clamp(110px, 12vw, 160px); height: auto; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 4px; background: var(--sunken) }
-.actor-head h2 { min-width: 0; font-size: clamp(30px, 4vw, 52px); line-height: 1; font-weight: 800; font-stretch: 75%; overflow-wrap: break-word; text-wrap: balance }
+/* heading of a genre, an actor, a view or a title */
+.page-head { display: flex; align-items: flex-end; gap: clamp(16px, 2vw, 28px); margin-bottom: 18px }
+.page-head img { flex: none; width: clamp(110px, 12vw, 160px); height: auto; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 4px; background: var(--sunken) }
+.page-head h1, .title-head h1 { font-size: clamp(30px, 4vw, 52px); line-height: 1; font-weight: 800; font-stretch: 75%; overflow-wrap: break-word; text-wrap: balance }
+.page-head > div { min-width: 0 }
+.page-head p { max-width: 75ch; margin-top: 10px; color: var(--ink-2) }
+.page-head a, .title-head p a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--ink-2); text-underline-offset: 3px }
+.section-title { margin-bottom: 14px; font-size: 26px; line-height: 1.02; font-weight: 800; font-stretch: 75% }
+
+/* photo cards of actors */
+.people { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 24px clamp(12px, 1.3vw, 20px); margin-bottom: 34px }
+.person { --c: var(--bar-all); display: block; font-size: 14px; line-height: 1.3 }
+.person .poster { display: block; margin-bottom: 9px }
+.person strong { display: block; font-size: 15px; font-weight: 650; overflow-wrap: break-word }
+.person:hover strong { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px }
+.person-count { color: var(--ink-2) }
+.letters { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 22px }
+.letters a { display: grid; place-items: center; min-width: 34px; height: 34px; border-radius: 6px; background: var(--sunken); font-weight: 650 }
+.letters a:hover { background: var(--ink); color: var(--ground) }
+
+/* ── One movie or show ──────────────────────────────────────────────── */
+.title-head { display: grid; grid-template-columns: clamp(200px, 22vw, 320px) minmax(0, 1fr); gap: clamp(20px, 3vw, 48px); margin-bottom: 44px }
+.title-head .poster { --c: var(--bar-all) }
+.title-head .imdb-rating { opacity: 1; bottom: 8px }
+.title-facts { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 12px; color: var(--ink-2) }
+.title-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px }
+.title-actions a, .title-actions button.trailer-btn {
+  position: static; display: inline-flex; align-items: center; gap: 6px; width: auto; height: 42px; padding-inline: 16px;
+  border: 0; border-radius: 8px; background: var(--ink); color: var(--ground);
+  font: 650 15px/1 Archivo, system-ui, sans-serif; opacity: 1; transform: none; cursor: pointer;
+}
+.title-actions a:hover, .title-actions button.trailer-btn:hover { background: var(--ink-2); transform: none }
+.title-head h2 { margin: 30px 0 10px; font-size: 26px; line-height: 1.02; font-weight: 800; font-stretch: 75% }
+.viewers { max-width: 560px }
+.viewers li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; padding: 10px 0 10px 14px; border-top: 1px solid var(--line); box-shadow: inset 5px 0 var(--c) }
+.viewers b { font-weight: 650 }
+.viewers .viewer-when { color: var(--ink-2) }
+.viewers .score { margin-left: auto }
+.title-section { margin-bottom: 44px }
+.title-section .people { margin-bottom: 0 }
+.episodes { columns: 340px; column-gap: 40px }
+.episodes li { break-inside: avoid; display: flex; gap: 12px; padding-block: 7px; border-top: 1px solid var(--line) }
+.episodes .episode-no { flex: 0 0 62px; font-weight: 650 }
+.episodes .episode-who { margin-left: auto; text-align: right; color: var(--ink-2); font-size: 14px }
+.episodes a:hover { text-decoration: underline; text-underline-offset: 3px }
 
 /* photo beside a hovered actor name, placed by actor-photo.js */
 .actor-photo { position: fixed; z-index: 20; width: 140px; height: 210px; object-fit: cover; border-radius: 4px; background: var(--sunken); box-shadow: 0 6px 24px rgb(0 0 0 / .35); pointer-events: none }
 .actor-photo[hidden] { display: none }
 
 /* ── Pager and footer ───────────────────────────────────────────────── */
-.pager { display: flex; align-items: center; justify-content: center; gap: 18px; margin-top: 52px; color: var(--ink-2) }
+.pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 14px 28px; margin-top: 52px; color: var(--ink-2) }
+.pager nav { display: flex; align-items: center; gap: 18px }
 .pager a, .pager .off { display: grid; place-items: center; height: 46px; min-width: 108px; padding-inline: 20px; border-radius: 8px; font-weight: 650 }
 .pager a { background: var(--ink); color: var(--ground) }
 .pager a:hover { background: var(--ink-2) }
@@ -273,32 +317,54 @@ a.card-link:focus-visible { outline-offset: 4px; border-radius: 4px }
   .bar[aria-current] { flex: 4.6 1 0; padding: 14px 12px 14px var(--gutter) }
   .bar:not([aria-current]) { min-width: 34px; align-items: center; justify-content: flex-end }
   .bar:not([aria-current]):hover { flex-grow: 1 }
-  .bar:not([aria-current]) .bar-name { writing-mode: vertical-rl; rotate: 180deg; font-size: 15px; max-height: 100% }
+  .bar:not([aria-current]) .bar-name { flex-shrink: 1; writing-mode: vertical-rl; rotate: 180deg; font-size: 15px; max-height: 100% }
   .bar-last { display: none }
   .bars.is-person { height: 196px }
-  h1.bar-name { font-size: clamp(20px, 6vw, 46px); font-stretch: 78%; letter-spacing: -.02em; white-space: normal; overflow-wrap: anywhere }
-  .bar-sum { font-size: 14px }
+  .bar[aria-current] .bar-name { font-size: clamp(20px, 6vw, 46px); font-stretch: 78%; letter-spacing: -.02em; white-space: normal; overflow-wrap: anywhere }
+  .bar-stats { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px }
+  .bar-stats > span { font-size: 12px }
+  .bar-stats b { font-size: 18px }
 
   .bars.is-compact { height: 56px }
   .is-compact .bar:not([aria-current]) { justify-content: center; padding: 0; gap: 0 }
   .is-compact .bar:not([aria-current]) .bar-name { writing-mode: initial; rotate: none; font-size: 0 }
   .is-compact .bar:not([aria-current])::before { content: attr(data-initial); font-size: 15px; font-weight: 650 }
-  .is-compact h1.bar-name { font-size: 20px; white-space: nowrap }
+  .is-compact .bar[aria-current] .bar-name { font-size: 20px; white-space: nowrap }
 
   .toolbar { position: static }
   .toolbar-in { justify-content: space-between }
-  .session { order: 2; margin-left: 4px }
-  .filters { gap: 0 12px }
-  .filters input[type=search] { order: -1; flex: 1 0 100%; max-width: none; font-size: 16px; margin-bottom: 4px }
-  .filters select { flex: 1 1 40%; padding-left: 4px }
+  .seg-views { flex: 0 1 auto; max-width: 100%; overflow-x: auto; scrollbar-width: none }
+  .seg-views a { flex: 1 0 auto }
+  .session { margin-left: auto }
+  .filters { gap: 8px }
+  .filters input[type=search] { order: -2; flex: 1 1 calc(100% - 120px); max-width: none; margin-left: 0; font-size: 16px }
+  .filters-toggle {
+    order: -1; display: block; height: var(--control); padding-inline: 14px; border: 0; border-radius: 8px;
+    background: var(--sunken); color: var(--ink); font: 550 14px/1 Archivo, system-ui, sans-serif; cursor: pointer;
+  }
+  .filters-toggle[aria-expanded=true], .is-narrowed .filters-toggle { background: var(--ink); color: var(--ground) }
+  .filters select { display: none; flex: 1 1 40%; padding-left: 4px }
+  .filters.is-open select { display: block }
   .filters select:first-of-type { margin-left: 0 }
   .grid { grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 28px 14px }
   .genres { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 24px 14px }
   .day { grid-template-columns: minmax(0, 1fr); gap: 14px }
   .day-date { position: static }
   .day-date span { display: inline; margin-left: 8px }
+  .day { scroll-margin-top: 0 }
+  .people { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 20px 12px }
+  .title-head { grid-template-columns: minmax(0, 1fr) }
+  .title-head > .poster { width: min(210px, 60vw) }
+  /* room for a finger */
+  .card-genres { gap: 0 4px; margin: 3px 0 0 -6px }
+  .card-genres a { padding: 8px 6px }
+  .card-cast { margin-top: 0 }
+  .card-cast summary { padding-block: 8px }
+  .card-cast a { padding-block: 8px }
 }
+@media (max-width: 1100px) { .bar-stats .bar-actor { display: none } } /* the footer has it */
 @media (max-width: 400px) {
+  .bar-stats { gap: 4px 10px }
   .seg a { padding-inline: 9px; font-size: 13.5px }
 }
 

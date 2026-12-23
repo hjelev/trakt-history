@@ -1,0 +1,30 @@
+{# The profile switcher. The open person's bar also shows their totals. #}
+  {% macro bar_name(name, current) %}{% if current and bar_h1 %}<h1 class="bar-name">{{ name }}</h1>{% else %}<span class="bar-name">{{ name }}</span>{% endif %}{% endmacro %}
+  {% macro bar_stats() %}
+      <span class="bar-stats">
+        <span><b>{{ stats.total_days|round|int }} days</b> of screen time</span>
+        <span><b>{{ '{:,}'.format(stats.total_movies) }}</b> {{ 'movie' if stats.total_movies == 1 else 'movies' }}</span>
+        <span><b>{{ '{:,}'.format(stats.total_episodes) }}</b> {{ 'episode' if stats.total_episodes == 1 else 'episodes' }}</span>
+        {% if stats.avg_rating %}<span><b>★ {{ stats.avg_rating }}</b> average rating</span>{% endif %}
+        {% if stats.top_actor %}<span class="bar-actor"><b>{{ stats.top_actor[0] }}</b> top actor</span>{% endif %}
+      </span>
+  {% endmacro %}
+  <nav class="bars{% if compact %} is-compact{% elif not everyone %} is-person{% endif %}" aria-label="Whose history">
+    {# on everyone's own pages this leads back to the start, filters cleared #}
+    <a href="{{ '/' if everyone else clean_url('index', **dict(q, user='all')) }}" class="bar" style="--c:var(--bar-all);view-transition-name:bar-all"{% if everyone %} aria-current="{{ 'page' if not compact else 'true' }}"{% endif %} data-initial="All">
+      {{ bar_name('Everyone', everyone) }}
+      {% if everyone and not compact %}{{ bar_stats() }}{% endif %}
+    </a>
+    {% for u in all_users %}
+    <a href="{{ clean_url('index', **dict(q, user=u)) }}" class="bar" style="--c:var(--bar-{{ loop.index0 % 6 }});view-transition-name:bar-{{ loop.index0 }}"{% if u == selected_user %} aria-current="page"{% endif %} data-initial="{{ u[0] }}">
+      {{ bar_name(u, u == selected_user) }}
+      {% if u == selected_user %}{% if not compact %}{{ bar_stats() }}{% endif %}
+      {% else %}
+      {% set last = latest.get(u) if latest else none %}
+      {% if last and not compact %}
+      <span class="bar-last"><strong>{{ (last.show.title if last.show and last.show.title else last.title) or 'Untitled' }}</strong> Last watched {{ last.watched_at|nice_date|replace(' ', '\u00a0') }}</span>
+      {% endif %}
+      {% endif %}
+    </a>
+    {% endfor %}
+  </nav>

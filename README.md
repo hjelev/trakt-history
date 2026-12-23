@@ -15,6 +15,8 @@ A modern Flask web application to view, search, and analyze your Trakt.tv watch 
 - 🎯 **Advanced Filtering** - Filter by genre, actor, media type, time period, and release year
 - 🎭 **Actors** - Browse every actor you've watched and open their titles
 - 🏷️ **Genres** - Browse movies and shows by genre
+- 🎞️ **Title Pages** - Every movie and show has its own page with who watched it, ratings, cast, trailer and similar titles
+- 🔎 **Search Engine Friendly** - Own titles, descriptions, link previews and structured data per page, plus a sitemap
 - 💡 **Recommendations** - Trakt's picks for the primary user on the home page (needs a Trakt login on the site)
 - 🍿 **Stremio Addon** - Recommendation catalogs for Stremio from the site's own Trakt app, so no extra app slot
 - 🔍 **Smart Search** - Search across titles, actors, and years instantly
@@ -333,7 +335,9 @@ trakt-history/
 ├── trakt-app.service.example       # Web app systemd service template
 ├── trakt-scheduler.service.example # Scheduler systemd service template
 ├── templates/
-│   └── index.html                  # Main web interface
+│   ├── index.html                  # Main web interface
+│   ├── title.html                  # Page of one movie or show
+│   └── 404.html                    # Page not found
 ├── scripts/
 │   └── update_trakt_local.py       # Data fetcher and processor
 └── _data/                          # Generated data (not in git)
@@ -346,6 +350,8 @@ trakt-history/
 | Endpoint | Method | Description |
 |----------|--------|-------------|
 | `/` | GET | Main web interface |
+| `/movie/<slug>`, `/show/<slug>` | GET | One movie or show: who watched it, ratings, cast and trailer |
+| `/sitemap.xml`, `/robots.txt` | GET | For search engines |
 | `/api/history` | GET | JSON API with filtering/pagination |
 | `/refresh` | POST | Trigger data update from Trakt (logged-in users, with the CSRF token) |
 | `/raw` | GET | View raw cached data (debugging; logged-in users) |

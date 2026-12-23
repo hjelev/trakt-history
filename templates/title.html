@@ -1,0 +1,91 @@
+{% from '_macros.html' import imdb_badge, person_card, title_tile %}
+{% set q = {} %}{% set everyone = true %}{% set compact = true %}{% set bar_h1 = false %}
+{% set schema_kind = 'show' if page.kind == 'show' else 'movie' %}
+<!doctype html>
+<html lang="en">
+<head>
+{% include '_head.html' %}
+</head>
+<body>
+{% include '_bars.html' %}
+  <main class="page">
+    <article class="title-head">
+      <div class="poster">
+        <span class="poster-type" style="--size:{{ page.name|poster_type_size }}cqi" aria-hidden="true">{{ page.name }}</span>
+        {% if page.thumbnail %}<img src="{{ page.thumbnail }}" alt="{{ page.name }} poster" width="300" height="450" onerror="this.remove()">{% endif %}
+        {{ imdb_badge(page.imdb, schema_kind) }}
+      </div>
+      <div>
+        <h1>{{ page.name }}</h1>
+        <p class="title-facts">
+          <span>{{ 'Movie' if page.kind == 'movie' else 'Series' }}</span>
+          {% if page.year %}<span>{{ page.year }}</span>{% endif %}
+          {% if page.runtime %}<span>{{ page.runtime|runtime }}</span>{% endif %}
+          {% for g in page.genres %}<a href="{{ clean_url('index', genre=g|lower) }}">{{ g|genre_label }}</a>{% endfor %}
+        </p>
+        {% if page.trailer|youtube_id or page.imdb %}
+        <div class="title-actions">
+          {% if page.trailer|youtube_id or page.imdb %}<button type="button" class="trailer-btn"{% if page.trailer|youtube_id %} data-youtube="{{ page.trailer|youtube_id }}"{% else %} data-imdb="{{ page.imdb }}" data-type="{{ schema_kind }}"{% endif %} data-title="{{ page.name }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>Trailer</button>{% endif %}
+          {% if page.imdb %}<a href="https://www.imdb.com/title/{{ page.imdb }}/" target="_blank" rel="noopener noreferrer">IMDb</a>{% endif %}
+        </div>
+        {% endif %}
+
+        <h2>Who watched it</h2>
+        <ul class="viewers">
+          {% for v in page.viewers %}
+          {% set own = page.kind == 'movie' and page.trakt and session.trakt_user and v.user == session.trakt_user %}
+          <li style="--c:var(--bar-{{ all_users.index(v.user) % 6 if v.user in all_users else 0 }})">
+            <a href="{{ clean_url('index', user=v.user) }}"><b>{{ v.user }}</b></a>
+            <span class="viewer-when">
+              {%- if page.kind == 'show' %}{{ v.episodes }} {{ 'episode' if v.episodes == 1 else 'episodes' }}, last {% endif -%}
+              <time datetime="{{ (v.watched_at or '')[:10] }}">{{ v.watched_at|nice_date }}</time>
+              {%- if page.kind == 'movie' and v.plays > 1 %}, {{ v.plays }} times{% endif %}</span>
+            {% if own %}<span class="rating-widget" data-type="movie" data-trakt-id="{{ page.trakt }}" data-current="{{ v.rating or 0 }}" data-title="{{ page.name }}"></span>
+            {% elif v.rating is not none %}<span class="score" aria-label="Rated {{ v.rating }} out of 10">★ {{ v.rating }}</span>{% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+    </article>
+
+    {% if page.cast %}
+    <section class="title-section">
+      <h2 class="section-title">Cast</h2>
+      <ul class="people">
+        {% for name in page.cast %}<li>{{ person_card(name, clean_url('index', actor=name)) }}</li>{% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+
+    {% if page.episodes %}
+    <section class="title-section">
+      <h2 class="section-title">Episodes watched</h2>
+      <ul class="episodes">
+        {% for e in page.episodes %}
+        <li>
+          <span class="episode-no">S{{ e.season if e.season is not none else '?' }} E{{ e.number if e.number is not none else '?' }}</span>
+          {% if e.ids and e.ids.imdb %}<a href="https://www.imdb.com/title/{{ e.ids.imdb }}/" target="_blank" rel="noopener noreferrer">{{ e.title or 'Untitled' }}<span class="sr-only"> on IMDb</span></a>{% else %}<span>{{ e.title or 'Untitled' }}</span>{% endif %}
+          <span class="episode-who">{% for w in e.watchers %}{{ w.user }} {{ w.watched_at|nice_date }}{% if w.rating is not none %} ★ {{ w.rating }}{% endif %}{% if not loop.last %}<br>{% endif %}{% endfor %}</span>
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+
+    {% if page.related %}
+    <section class="title-section">
+      <h2 class="section-title">More like this from our history</h2>
+      <div class="grid">{% for it in page.related %}{{ title_tile(it) }}{% endfor %}</div>
+    </section>
+    {% endif %}
+  </main>
+  <footer class="foot">
+    <p class="foot-links">
+      {% include '_credits.html' %}
+  </footer>
+  <script src="{{ url_for('static', filename='js/actor-photo.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/trailer.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/imdb-rating.js') }}"></script>
+  {% if session.trakt_user %}<script src="{{ url_for('static', filename='js/rating.js') }}"></script>{% endif %}
+</body>
+</html>

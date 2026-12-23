@@ -13,6 +13,7 @@
       .catch(function () { delete badge.dataset.asked; });  // try again next hover
   }
 
+  load(document.querySelector('.title-head'));  // a title's own page shows it at once
   document.addEventListener('mouseover', function (e) { load(e.target.closest('.card')); });
   document.addEventListener('focusin', function (e) { load(e.target.closest('.card')); });
 })();

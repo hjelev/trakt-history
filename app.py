@@ -9,7 +9,7 @@ import importlib.util
 import time
 import requests
 from datetime import datetime, timedelta
-from flask import Flask, abort, render_template, jsonify, redirect, url_for, flash, request, session
+from flask import Flask, abort, render_template, jsonify, redirect, url_for, flash, request, send_from_directory, session
 from itertools import zip_longest
 from markupsafe import escape
 from math import ceil
@@ -19,6 +19,7 @@ from urllib.parse import quote, urlsplit
 load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), '.env'))
 
 from urllib.parse import unquote
+import site_pages
 import trakt_cast
 import trakt_oauth
 import trakt_ratings
@@ -156,6 +157,10 @@ def actor_photo(name):
 
 
 APP.jinja_env.globals['actor_photo'] = actor_photo
+APP.jinja_env.globals['title_path'] = site_pages.title_path
+APP.jinja_env.globals['title_name'] = site_pages.title_name
+APP.jinja_env.globals['site_name'] = site_pages.SITE_NAME
+APP.jinja_env.filters['genre_label'] = site_pages.genre_label
 
 
 @APP.template_filter('nice_date')
@@ -307,10 +312,10 @@ def title_key(item):
 
 
 def group_actors(items, name_search=None):
-    """Actors by how many distinct titles of theirs were watched.
+    """Actors with the number of distinct titles of theirs that were watched.
 
-    Returns [(title_count, [name, ...]), ...], most titles first and names
-    A-Z. A show counts once however many of its episodes were watched.
+    Returns [(name, title_count), ...], most titles first and names A-Z. A
+    show counts once however many of its episodes were watched.
     """
     names = {}   # lowercased name -> display name (the actor filter ignores case)
     titles = {}  # lowercased name -> set of title keys
@@ -323,11 +328,21 @@ def group_actors(items, name_search=None):
             names.setdefault(key, name)
             titles.setdefault(key, set()).add(key_of_title)
     needle = (name_search or '').lower()
-    by_count = {}
-    for key in sorted(names):
-        if needle in key:
-            by_count.setdefault(len(titles[key]), []).append(names[key])
-    return sorted(by_count.items(), reverse=True)
+    found = [(names[key], len(titles[key])) for key in names if needle in key]
+    return sorted(found, key=lambda a: (-a[1], site_pages.ascii_fold(a[0]).lower()))
+
+
+def actors_by_letter(actors):
+    """[(letter, [(name, title_count), ...]), ...] from A to Z, then '#'."""
+    letters = {}
+    for name, count in sorted(actors, key=lambda a: site_pages.ascii_fold(a[0]).lower()):
+        first = site_pages.ascii_fold(name)[:1].upper()
+        letters.setdefault(first if 'A' <= first <= 'Z' else '#', []).append((name, count))
+    return sorted(letters.items(), key=lambda pair: (pair[0] == '#', pair[0]))
+
+
+# Actors with this many titles get a photo card in the Actors view
+FEATURED_ACTOR_TITLES = 4
 
 
 RECOMMENDATIONS = 16
@@ -525,11 +540,19 @@ def index(params=None):
             except Exception:
                 return False
         items_all = [it for it in items_all if _match_actor(it)]
+        # /actor/tom%20hanks is /actor/Tom%20Hanks: one spelling, one address
+        actor = next((a for it in items_all for a in it['cast'] if a and a.lower() == actor.lower()), actor)
 
     # A genre or actor with nothing behind it is an empty page: say so, so
     # search engines drop it, while people still get the page with its menus
     status = 404 if (genre or actor) and not items_all else 200
     requested_page = page
+
+    # What an actor's or a genre's page says above its posters
+    summary = None
+    if genre or actor:
+        summary = site_pages.summarise([dict(it, _user=it.get('_user') or selected_user) for it in items_all],
+                                       without_actor=actor)
 
     # Filter by search query (searches title, actors, and year).
     # The actors and genres views search their own names instead.
@@ -677,10 +700,12 @@ def index(params=None):
         }
     
     # Actors view: one page with every actor
-    actor_groups = None
+    actors_featured, actor_letters = None, None
     if view_mode == 'actors':
-        actor_groups = group_actors(items_all, search)
-        total = sum(len(names) for _, names in actor_groups)
+        actors = group_actors(items_all, search)
+        actors_featured = [a for a in actors if a[1] >= FEATURED_ACTOR_TITLES]
+        actor_letters = actors_by_letter(actors)
+        total = len(actors)
         page = total_pages = 1
         items = []
 
@@ -729,7 +754,9 @@ def index(params=None):
         'filter_rated': rated_only,
         'view_mode': view_mode,
         'calendar_items': calendar_items,
-        'actor_groups': actor_groups,
+        'actors_featured': actors_featured,
+        'actor_letters': actor_letters,
+        'summary': summary,
         'genre_groups': genre_groups,
         'catalogs': catalogs,
         'catalogs_user': catalogs_user,
@@ -765,9 +792,9 @@ def index(params=None):
     for it in all_items:
         cast = it.get('cast', [])
         if isinstance(cast, list):
-            for actor in cast:
-                if actor:
-                    actor_counter[actor] += 1
+            for name in cast:
+                if name:
+                    actor_counter[name] += 1
     stats['top_actor'] = actor_counter.most_common(1)[0] if actor_counter else None
     
     # Most watched genre
@@ -775,9 +802,9 @@ def index(params=None):
     for it in all_items:
         genres = it.get('genres', [])
         if isinstance(genres, list):
-            for genre in genres:
-                if genre:
-                    genre_counter[genre] += 1
+            for name in genres:
+                if name:
+                    genre_counter[name] += 1
     stats['top_genre'] = genre_counter.most_common(1)[0] if genre_counter else None
     
     # Year with most watches (release year, not watch year)
@@ -793,11 +820,76 @@ def index(params=None):
     stats['avg_rating'] = round(sum(ratings) / len(ratings), 1) if ratings else None
     stats['rated_count'] = len(ratings)
 
-    return render_template('index.html', data=paged, per_page_options=per_page_options, default_per_page=DEFAULT_PER_PAGE, available_years=available_years, stats=stats,
+    heading, page_title, description = site_pages.list_meta(
+        None if selected_user == ALL_USERS_KEY else selected_user, ALL_USERS,
+        view_mode, actor, genre, summary, stats, catalogs_user)
+    # Only pages with at most one of person, genre, actor or view are indexed:
+    # their combinations, and media, year, period, rated, search and paging,
+    # only narrow a page that is indexed. Recommendations are personal.
+    facets = [selected_user != ALL_USERS_KEY, genre, actor, view_mode != 'gallery']
+    noindex = bool(sum(map(bool, facets)) > 1 or search or release_year or rated_only
+                   or period != 'all' or media != 'both' or page > 1
+                   or per_page != DEFAULT_PER_PAGE or view_mode == 'recommendations')
+    path = clean_url_filter('index', user=selected_user, view=view_mode, genre=genre, actor=actor, search=search,
+                            media=media, period=period, year=release_year, rated=rated_only,
+                            page=page, per_page=per_page)
+    image = actor_photo(actor) if actor else None
+    if not image and (actor or genre):
+        image = next((it['thumbnail'] for it in items_all if it.get('thumbnail')), None)
+    trail = [('Everyone', '/')]
+    if actor:
+        trail += [('Actors', '/view/actors'), (actor, path)]
+    elif genre:
+        trail += [('Genres', '/view/genres'), (heading, path)]
+    meta = page_meta(page_title + (f', page {page}' if page > 1 else ''), description, path, image, noindex,
+                     [site_pages.breadcrumbs(site_root(), trail)] if len(trail) > 1 and not noindex else [])
+
+    return render_template('index.html', data=paged, meta=meta, heading=heading, per_page_options=per_page_options, default_per_page=DEFAULT_PER_PAGE, available_years=available_years, stats=stats,
                            all_users=ALL_USERS, selected_user=selected_user, primary_user=PRIMARY_USER, view_mode=view_mode,
                            login_enabled=trakt_oauth.is_configured(),
                            latest=latest_by_user(all_items) if selected_user == ALL_USERS_KEY else {}), \
         404 if requested_page > page else status
+
+
+def page_meta(title, description, path, image=None, noindex=False, schema=()):
+    """What templates/_head.html needs to describe a page."""
+    if site_pages.SITE_NAME not in title:
+        title = f'{title} | {site_pages.SITE_NAME}'
+    return {'title': title, 'description': description, 'url': site_root() + path,
+            'image': image, 'noindex': noindex, 'schema': list(schema)}
+
+
+@APP.route('/movie/<slug>', defaults={'kind': 'movie'})
+@APP.route('/show/<slug>', defaults={'kind': 'show'})
+def title(kind, slug):
+    """One movie or show: who watched it, their ratings, cast and trailer."""
+    page = site_pages.title_page(load_all_data()['items'], kind, slug, group_watchers)
+    if not page:
+        abort(404)
+    page_title, description = site_pages.title_meta(page)
+    root = site_root()
+    trail = [('Everyone', '/')]
+    if page['genres']:
+        trail.append((site_pages.genre_label(page['genres'][0]),
+                      clean_url_filter('index', genre=page['genres'][0].lower())))
+    trail.append((page['name'], page['path']))
+    meta = page_meta(page_title, description, page['path'], page['thumbnail'],
+                     schema=[site_pages.title_schema(page, root), site_pages.breadcrumbs(root, trail)])
+    return render_template('title.html', page=page, meta=meta, all_users=ALL_USERS, selected_user=ALL_USERS_KEY)
+
+
+@APP.errorhandler(404)
+def not_found(error):
+    # Stremio and other programs ask for JSON; they get no page
+    if request.path.endswith('.json') or request.path.startswith(('/api/', '/static/')):
+        return error
+    meta = page_meta('Page not found', 'There is no page at this address.', request.path, noindex=True)
+    return render_template('404.html', meta=meta, all_users=ALL_USERS, selected_user=ALL_USERS_KEY), 404
+
+
+@APP.route('/favicon.ico')
+def favicon():
+    return send_from_directory(os.path.join(APP.root_path, 'static', 'img'), 'favicon.ico', max_age=86400)
 
 
 @APP.route('/robots.txt')
@@ -811,17 +903,33 @@ def robots_txt():
 
 @APP.route('/sitemap.xml')
 def sitemap_xml():
-    """The pages meant for search: everyone, each person, and each genre and
-    actor across everyone. Their combinations are noindex (see index.html)."""
+    """The pages meant for search: everyone, each person, each movie and show,
+    each genre, and actors with more than one title. Actors with a single
+    title stay reachable from their titles, but say little of their own.
+    Combinations are noindex (see index())."""
     items = load_all_data().get('items', [])
-    genres = sorted({g for it in items for g in (it.get('genres') or []) if g})
-    actors = sorted({a for it in items for a in (it.get('cast') or []) if a})
-    paths = ['/'] + [clean_url_filter('index', user=u) for u in ALL_USERS]
-    paths += [clean_url_filter('index', view=v) for v in ('actors', 'genres', 'calendar')]
-    paths += [clean_url_filter('index', genre=g) for g in genres]
-    paths += [clean_url_filter('index', actor=a) for a in actors]
-    root = escape(site_root())
-    body = ''.join(f'<url><loc>{root}{escape(p)}</loc></url>' for p in paths)
+    by_user, by_genre, by_actor, by_title = {}, {}, {}, {}
+    for it in items:
+        by_user.setdefault(it['_user'], []).append(it)
+        by_title.setdefault(site_pages.title_path(it), []).append(it)
+        for g in {g.lower() for g in it.get('genres') or [] if g}:
+            by_genre.setdefault(g, []).append(it)
+        for a in dict.fromkeys(a for a in it.get('cast') or [] if a):
+            # the first spelling seen is the one an actor's page uses
+            by_actor.setdefault(a.lower(), (a, []))[1].append(it)
+    pages = [('/', items)]
+    pages += [(clean_url_filter('index', user=u), by_user.get(u, [])) for u in ALL_USERS]
+    pages += [(clean_url_filter('index', view=v), items) for v in ('actors', 'genres', 'calendar')]
+    pages += [(clean_url_filter('index', genre=g), found) for g, found in sorted(by_genre.items())]
+    pages += [(clean_url_filter('index', actor=name), found) for _, (name, found) in sorted(by_actor.items())
+              if len({title_key(it) for it in found}) > 1]
+    pages += sorted(by_title.items())
+    root = site_root()
+    body = ''
+    for path, found in pages:
+        day = site_pages.last_watch(found)
+        lastmod = f'<lastmod>{day}</lastmod>' if day else ''
+        body += f'<url><loc>{escape(root + path)}</loc>{lastmod}</url>'
     xml = ('<?xml version="1.0" encoding="UTF-8"?>\n'
            f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{body}</urlset>\n')
     return APP.response_class(xml, mimetype='application/xml')
